@@ -62,6 +62,11 @@ esté activado).
 Avísanos con `log.txt`: el juego debería adaptarse a 720p (portátil) y 1080p (televisor)
 sin reiniciar.
 
+**"Se ha cerrado el programa a causa de un error" al arrancar el juego**
+Si en `/switch/sm64coopdx/user/` hay un `baserom.us.z64` de 0 bytes, lo dejó la versión
+0.1.0 anterior a la corrección. Actualiza el juego; la versión corregida lo sustituye
+automáticamente (también puedes borrarlo a mano). Si el error sigue, envía `log.txt`.
+
 ## Restaurar la configuración
 
 Borra `/switch/sm64coopdx/user/sm64config.txt` (se regenera con los valores por defecto).

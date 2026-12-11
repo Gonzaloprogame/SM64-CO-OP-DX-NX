@@ -19,6 +19,15 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 9. Pruebas | En curso | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
 
+## Pruebas en consola real
+
+* 0.1.0 (primera prueba de usuario): el juego se cerraba con "Se ha cerrado el programa
+  a causa de un error" al encontrar la ROM y dejaba un `baserom.us.z64` de 0 bytes.
+  Causa (reproducida en Ryujinx): `std::filesystem::copy_file` llama a `fchmod`, que
+  newlib/libnx no implementan (ENOSYS); crea el destino vacío y lanza una excepción no
+  capturada. Corregido con una copia por stdio (archivo temporal + renombrar) que además
+  sustituye un `baserom.us.z64` de tamaño incorrecto. Pendiente de confirmar en consola.
+
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
 Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homebrew
