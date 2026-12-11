@@ -10,7 +10,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 2. Arquitectura | Verificado | upstream fijado (v1.5.1, `8cd6e59`) + `port/overlay` + `port/patches` |
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
-| 5. Controles/gráficos | Pendiente de hardware | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3 |
+| 5. Controles/gráficos | Gráficos: confirmado en consola (menú y nivel de fondo). Controles, dock y audio: pendientes | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3 |
 | 6. Multijugador en red | Pendiente de hardware | Sockets UDP directos (libnx BSD sockets) y CoopNet (libjuice parcheado: sin `pipe()`/`ifaddrs`) compilados |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
@@ -39,7 +39,9 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   int→float), `vec3 * int` y el parámetro `filter` (palabra reservada). Corregido en
   `gfx_opengl.c` (bajo `TARGET_SWITCH`). Verificado con `port/tests/shaders`: compila los
   shaders con el generador real del juego en Mesa GLES 2 (mismo compilador GLSL que la
-  Switch; reproduce exactamente el error de la consola). Pendiente de confirmar en consola.
+  Switch; reproduce exactamente el error de la consola). Confirmado en consola: el juego
+  llega al menú principal, con el nivel del castillo renderizado de fondo y la interfaz
+  DJUI (selección de idioma) visible, incluidos caracteres japoneses.
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
