@@ -26,7 +26,14 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   Causa (reproducida en Ryujinx): `std::filesystem::copy_file` llama a `fchmod`, que
   newlib/libnx no implementan (ENOSYS); crea el destino vacío y lanza una excepción no
   capturada. Corregido con una copia por stdio (archivo temporal + renombrar) que además
-  sustituye un `baserom.us.z64` de tamaño incorrecto. Pendiente de confirmar en consola.
+  sustituye un `baserom.us.z64` de tamaño incorrecto. Confirmado en consola: la ROM se
+  acepta y la carga (DynOS, mods) termina.
+* Segunda prueba: error fatal tras la carga, sin el motivo en `log.txt`. Causa del log
+  vacío: el sistema de archivos de la Switch no permite abrir un archivo dos veces para
+  escritura, así que la redirección de stderr fallaba (en emuladores sí funciona).
+  Corregido: stdout y stderr se redirigen por la tabla devoptab a un único descriptor
+  (probado en Ryujinx, también desde otros hilos). El motivo del error fatal está
+  pendiente del siguiente `log.txt`.
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 

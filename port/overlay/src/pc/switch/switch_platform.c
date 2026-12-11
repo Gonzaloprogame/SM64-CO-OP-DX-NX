@@ -6,6 +6,9 @@
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <sys/iosupport.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <switch.h>
 
@@ -41,6 +44,27 @@ static void resolve_exe_path(int argc, char *argv[]) {
     if (sep && sep != sExeDir) { *sep = '\0'; }
 }
 
+static int sLogFd = -1;
+static Mutex sLogMutex;
+
+static ssize_t log_write(struct _reent *r, void *fd, const char *ptr, size_t len) {
+    (void)r; (void)fd;
+    mutexLock(&sLogMutex);
+    size_t done = 0;
+    while (done < len) {
+        ssize_t n = write(sLogFd, ptr + done, len - done);
+        if (n <= 0) { break; }
+        done += (size_t)n;
+    }
+    mutexUnlock(&sLogMutex);
+    return (ssize_t)len; // never report a failure to stdio: logging must not break the game
+}
+
+static const devoptab_t sLogDevoptab = {
+    .name    = "log",
+    .write_r = log_write,
+};
+
 static void open_log(void) {
 #ifdef DEBUG
     // Launched with `nxlink -s`: stream the log to the PC instead of the SD card.
@@ -50,17 +74,18 @@ static void open_log(void) {
         return;
     }
 #endif
-    // Truncate once, then open both streams in append mode so their writes never overwrite
-    // each other, and line-buffer them so the log survives a crash or a forced close
-    // (a fully buffered stdout lost everything when the process was killed).
-    FILE* f = fopen(SWITCH_LOG_FILE, "w");
-    if (f) { fclose(f); }
-    if (freopen(SWITCH_LOG_FILE, "a", stdout)) {
-        setvbuf(stdout, NULL, _IOLBF, 4 * 1024);
-    }
-    if (freopen(SWITCH_LOG_FILE, "a", stderr)) {
-        setvbuf(stderr, NULL, _IOLBF, 1024);
-    }
+    // stdout and stderr both go to one file handle through the devoptab table, the way libnx's
+    // own console redirects them. The Switch file system refuses to open a file for writing
+    // twice, so the previous freopen of the log for stderr failed on hardware and every stderr
+    // line (fatal errors, shader logs) was lost; emulators allow it. Replacing the devoptab
+    // entries also covers the streams of every thread. Writes are unbuffered at this level.
+    sLogFd = open(SWITCH_LOG_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (sLogFd < 0) { return; }
+    mutexInit(&sLogMutex);
+    devoptab_list[STD_OUT] = &sLogDevoptab;
+    devoptab_list[STD_ERR] = &sLogDevoptab;
+    setvbuf(stdout, NULL, _IOLBF, 4 * 1024);
+    setvbuf(stderr, NULL, _IONBF, 0);
 }
 
 void switch_platform_init(int argc, char *argv[]) {
