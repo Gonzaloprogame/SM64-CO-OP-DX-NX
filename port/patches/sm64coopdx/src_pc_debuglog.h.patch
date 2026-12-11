@@ -1,0 +1,19 @@
+diff --git a/src/pc/debuglog.h b/src/pc/debuglog.h
+index b8ef041..f118702 100644
+--- a/src/pc/debuglog.h
++++ b/src/pc/debuglog.h
+@@ -50,8 +50,14 @@ static inline void _debuglog_print_log(const char* logType, char* filename) {
+ #else
+ #define LOG_DEBUG(...) (configDebugPrint ? ( _debuglog_print_log("DEBUG", __FILE__), printf(__VA_ARGS__), printf("\n") ) : 0)
+ #define LOG_INFO(...)  ((configDebugInfo || gCLIOpts.headless) ? ( _debuglog_print_log("INFO",  __FILE__), printf(__VA_ARGS__), printf("\n") ) : 0)
++#if defined(TARGET_SWITCH) && defined(DEBUGLOG_ERRORS_ALWAYS)
++// Switch: modules that define DEBUGLOG_ERRORS_ALWAYS before their includes (the network
++// back-ends) always write their errors to user/log.txt, the only diagnostic a console has.
++#define LOG_ERROR(...) ( _debuglog_print_log("ERROR", __FILE__), printf(__VA_ARGS__), printf("\n") )
++#else
+ #define LOG_ERROR(...) (configDebugError ? ( _debuglog_print_log("ERROR", __FILE__), printf(__VA_ARGS__), printf("\n") ) : 0)
+ #endif
++#endif
+ #define LOG_CONSOLE(...)  { snprintf(gDjuiConsoleTmpBuffer, CONSOLE_MAX_TMP_BUFFER, __VA_ARGS__), djui_console_message_create(gDjuiConsoleTmpBuffer, CONSOLE_MESSAGE_INFO); }
+ 
+ #endif

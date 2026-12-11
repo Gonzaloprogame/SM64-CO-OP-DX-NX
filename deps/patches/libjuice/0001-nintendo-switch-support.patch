@@ -115,10 +115,62 @@ index 93899f5..9341784 100644
  #include <ifaddrs.h>
  #endif
 diff --git a/src/udp.c b/src/udp.c
-index 993ec0f..c2a4ba5 100644
+index 993ec0f..ce836d7 100644
 --- a/src/udp.c
 +++ b/src/udp.c
-@@ -546,6 +546,24 @@ int udp_get_addrs(socket_t sock, addr_record_t *records, size_t count) {
+@@ -83,11 +83,20 @@ static socket_t create_socket_for_addrinfo(const udp_socket_config_t *config,
+ 	setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (const char *)&buffer_size, sizeof(buffer_size));
+ 	setsockopt(sock, SOL_SOCKET, SO_SNDBUF, (const char *)&buffer_size, sizeof(buffer_size));
+ 
++#ifdef __SWITCH__
++	// libnx implements non-blocking sockets through fcntl(O_NONBLOCK), not ioctl(FIONBIO).
++	int flags = fcntl(sock, F_GETFL, 0);
++	if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) < 0) {
++		JLOG_ERROR("Setting non-blocking mode on UDP socket failed, errno=%d", sockerrno);
++		goto error;
++	}
++#else
+ 	ctl_t nbio = 1;
+ 	if (ioctlsocket(sock, FIONBIO, &nbio)) {
+ 		JLOG_ERROR("Setting non-blocking mode on UDP socket failed, errno=%d", sockerrno);
+ 		goto error;
+ 	}
++#endif
+ 
+ 	// Bind it
+ 	if (config->port_begin == 0 && config->port_end == 0) {
+@@ -143,6 +152,30 @@ error:
+ }
+ 
+ socket_t udp_create_socket(const udp_socket_config_t *config) {
++#ifdef __SWITCH__
++	// The Switch network service is IPv4-only, and resolving the bind address goes through
++	// Nintendo's resolver service: build "any" (NULL) or a numeric IPv4 address directly.
++	struct in_addr bind_in;
++	bind_in.s_addr = htonl(INADDR_ANY);
++	if (!config->bind_address || inet_pton(AF_INET, config->bind_address, &bind_in) == 1) {
++		struct sockaddr_in any;
++		memset(&any, 0, sizeof(any));
++		any.sin_family = AF_INET;
++		any.sin_addr = bind_in;
++		struct addrinfo ai;
++		memset(&ai, 0, sizeof(ai));
++		ai.ai_family = AF_INET;
++		ai.ai_socktype = SOCK_DGRAM;
++		ai.ai_protocol = IPPROTO_UDP;
++		ai.ai_addr = (struct sockaddr *)&any;
++		ai.ai_addrlen = sizeof(any);
++		JLOG_DEBUG("Opening UDP socket for IPv4 family");
++		socket_t sock = create_socket_for_addrinfo(config, &ai);
++		if (sock == INVALID_SOCKET)
++			JLOG_ERROR("UDP socket opening failed");
++		return sock;
++	}
++#endif
+ 	// Obtain local Address
+ 	struct addrinfo *ai_list = NULL;
+ 	struct addrinfo hints;
+@@ -546,6 +579,24 @@ int udp_get_addrs(socket_t sock, addr_record_t *records, size_t count) {
  
  	freeifaddrs(ifas);
  
