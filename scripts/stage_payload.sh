@@ -31,3 +31,7 @@ MANIFEST="${ROMFS}/payload/manifest.txt"
 count=$(grep -vc '^#' "${MANIFEST}")
 size=$(du -sh "${FILES}" | cut -f1)
 echo "[payload] ${count} files, ${size} -> ${ROMFS}/payload"
+
+# UI font for the installer itself (outside payload/: it is not installed on the SD).
+mkdir -p "${ROMFS}/font"
+cp "$(dirname "$0")/../installer/assets/font/DejaVuSans.ttf" "${ROMFS}/font/"

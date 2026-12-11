@@ -327,6 +327,13 @@ static int move_cursor(u64 down, int count) {
     return S.cursor;
 }
 
+// Confirmation dialogs do not wrap: one press too many must not jump from "Cancel" to a
+// destructive option at the other end of the list.
+static void move_cursor_clamped(u64 down, int count) {
+    if ((down & HidNpadButton_AnyUp) && S.cursor > 0) { S.cursor--; }
+    if ((down & HidNpadButton_AnyDown) && S.cursor < count - 1) { S.cursor++; }
+}
+
 static void back_to_main(void) {
     scan_state();
     build_menu();
@@ -348,7 +355,7 @@ static bool handle_input(u64 down) {
                         break;
                     case ACTION_ROMS:      S.cursor = S.selectedRom > 0 ? S.selectedRom : 0; S.screen = SCREEN_ROMS; break;
                     case ACTION_RESCAN:    scan_state(); build_menu(); break;
-                    case ACTION_UNINSTALL: S.cursor = 0; S.screen = SCREEN_CONFIRM_UNINSTALL; break;
+                    case ACTION_UNINSTALL: S.cursor = 2; S.screen = SCREEN_CONFIRM_UNINSTALL; break; // default: Cancel
                     case ACTION_EXIT:      return false;
                 }
             }
@@ -365,7 +372,7 @@ static bool handle_input(u64 down) {
             break;
 
         case SCREEN_CONFIRM_NO_ROM:
-            move_cursor(down, 2);
+            move_cursor_clamped(down, 2);
             if (down & HidNpadButton_A) {
                 if (S.cursor == 0) { start_install(); } else { S.cursor = 0; S.screen = SCREEN_MAIN; }
             }
@@ -373,7 +380,7 @@ static bool handle_input(u64 down) {
             break;
 
         case SCREEN_CONFIRM_UNINSTALL:
-            move_cursor(down, 3);
+            move_cursor_clamped(down, 3);
             if (down & HidNpadButton_A) {
                 if (S.cursor == 2) { S.cursor = 0; S.screen = SCREEN_MAIN; }
                 else { start_uninstall(S.cursor == 1); }
@@ -418,6 +425,9 @@ int main(int argc, char *argv[]) {
     manifest_init(&S.payload);
     manifest_init(&S.installed);
 
+    // RomFS first: it holds the UI font as well as the payload.
+    Result rc = romfsInit();
+
     char err[256];
     if (!ui_init(err, sizeof(err))) {
         show_fatal(err);
@@ -426,7 +436,6 @@ int main(int argc, char *argv[]) {
     }
 
     install_paths_init(&S.paths, PAYLOAD_DIR, GAME_DIR);
-    Result rc = romfsInit();
     if (R_FAILED(rc)) {
         snprintf(S.payloadError, sizeof(S.payloadError), "RomFS unavailable (0x%x)", rc);
     } else {

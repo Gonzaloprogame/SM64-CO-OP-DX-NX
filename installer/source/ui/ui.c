@@ -1,5 +1,7 @@
 #include "ui.h"
 
+#define UI_FONT_FILE "romfs:/font/DejaVuSans.ttf"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -98,11 +100,23 @@ bool ui_init(char *error, int errorSize) {
         return false;
     }
 
+    // Bundled font first (RomFS, DejaVu Sans): it does not depend on the pl service, which
+    // emulators without the system firmware cannot provide. The system font is the fallback.
+    bool bundled = true;
+    for (int i = 0; i < FONT_COUNT && bundled; i++) {
+        sFonts[i] = TTF_OpenFont(UI_FONT_FILE, sFontSizes[i]);
+        if (!sFonts[i]) { bundled = false; }
+    }
+    if (bundled) { return true; }
+    for (int i = 0; i < FONT_COUNT; i++) {
+        if (sFonts[i]) { TTF_CloseFont(sFonts[i]); sFonts[i] = NULL; }
+    }
+
     // The system font is shared memory owned by the OS: no font file needed.
     PlFontData font;
     if (R_FAILED(plInitialize(PlServiceType_User)) ||
         R_FAILED(plGetSharedFontByType(&font, PlSharedFontType_Standard))) {
-        snprintf(error, (size_t)errorSize, "Could not load the system font.");
+        snprintf(error, (size_t)errorSize, "Could not load the installer font.");
         return false;
     }
     sPlUp = true;

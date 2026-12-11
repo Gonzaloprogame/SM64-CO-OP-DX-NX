@@ -22,6 +22,8 @@ mkdir -p "${DIST}/stage-installer/switch/sm64coopdx-installer" "${DIST}/stage-ma
 
 # Recommended: just the installer, which carries the game inside.
 cp "${INSTALLER}" "${DIST}/stage-installer/switch/sm64coopdx-installer/"
+# The installer embeds DejaVu Sans as its UI font; its license travels with it.
+cp "${ROOT}/installer/assets/font/LICENSE-DejaVu.txt" "${DIST}/stage-installer/switch/sm64coopdx-installer/"
 for doc in INSTALL TROUBLESHOOTING; do
     cp "${ROOT}/docs/${doc}.md" "${DIST}/stage-installer/${doc}.txt"
     cp "${ROOT}/docs/${doc}.md" "${DIST}/stage-manual/${doc}.txt"

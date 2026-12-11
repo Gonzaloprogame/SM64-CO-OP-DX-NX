@@ -19,6 +19,21 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 9. Pruebas | En curso | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
 
+## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
+
+Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homebrew
+(sin firmware del sistema). No sustituye a la consola real.
+
+* Juego: arranca, inicializa libnx (modo aplicación, 3285 MB, sockets OK), dibuja con
+  GLES el logo y la fuente DJUI y muestra la pantalla "No ROM found" a ~58 FPS. Sin
+  ROM no se puede probar más allá.
+* Instalador: menú, detección de payload/ROM/espacio, confirmación sin ROM, barra de
+  progreso, instalación completa; los archivos de la SD emulada son idénticos al
+  payload, se escribe el manifiesto y no quedan `.tmp`.
+* Encontrado y corregido gracias al emulador: `log.txt` vacío (búfer completo), el
+  instalador dependía de la fuente del sistema (ahora DejaVu Sans incluida), el
+  diálogo de desinstalar empezaba en una opción destructiva y daba la vuelta.
+
 ## Cambios respecto al original (resumen)
 
 Todos los cambios al código de sm64coopdx están en `port/patches/sm64coopdx/` (un

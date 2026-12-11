@@ -50,8 +50,13 @@ static void open_log(void) {
         return;
     }
 #endif
-    if (freopen(SWITCH_LOG_FILE, "w", stdout)) {
-        setvbuf(stdout, NULL, _IOFBF, 16 * 1024);
+    // Truncate once, then open both streams in append mode so their writes never overwrite
+    // each other, and line-buffer them so the log survives a crash or a forced close
+    // (a fully buffered stdout lost everything when the process was killed).
+    FILE* f = fopen(SWITCH_LOG_FILE, "w");
+    if (f) { fclose(f); }
+    if (freopen(SWITCH_LOG_FILE, "a", stdout)) {
+        setvbuf(stdout, NULL, _IOLBF, 4 * 1024);
     }
     if (freopen(SWITCH_LOG_FILE, "a", stderr)) {
         setvbuf(stderr, NULL, _IOLBF, 1024);
