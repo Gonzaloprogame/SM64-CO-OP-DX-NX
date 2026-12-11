@@ -1,0 +1,12 @@
+[submodule "upstream"]
+	path = upstream
+	url = https://github.com/coop-deluxe/sm64coopdx.git
+[submodule "deps/lua"]
+	path = deps/lua
+	url = https://github.com/lua/lua.git
+[submodule "deps/libjuice"]
+	path = deps/libjuice
+	url = https://github.com/paullouisageneau/libjuice.git
+[submodule "deps/coopnet"]
+	path = deps/coopnet
+	url = https://github.com/coop-deluxe/coopnet.git

@@ -1,0 +1,120 @@
+diff --git a/Makefile b/Makefile
+index 9405b2b..c2071bd 100644
+--- a/Makefile
++++ b/Makefile
+@@ -77,6 +77,28 @@ HANDHELD ?= 0
+ NO_BZERO_BCOPY ?= 0
+ NO_LDIV ?= 0
+ 
++# Build for Nintendo Switch (homebrew .nro, devkitA64 + libnx). See port/README.
++TARGET_SWITCH ?= 0
++# Directory holding Switch builds of liblua53/libjuice/libcoopnet (deps/build_deps.sh)
++SWITCH_DEPS ?= ../build/deps
++
++ifeq ($(TARGET_SWITCH),1)
++  ifeq ($(strip $(DEVKITPRO)),)
++    $(error DEVKITPRO is not set: build inside the devkitpro/devkita64 container, see scripts/build.sh)
++  endif
++  # The Discord Game SDK and the auto-updater are closed PC binaries: unavailable on Switch.
++  # Updates on Switch are handled by the installer.
++  DISCORD_SDK := 0
++  UPDATER     := 0
++  ICON        := 0
++  CROSS       := aarch64-none-elf-
++  SWITCH_PORTLIBS := $(DEVKITPRO)/portlibs/switch
++  SWITCH_ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ftls-model=local-exec
++  # devkitA64's <limits.h> only defines LLONG_MAX in C99 mode; <climits> also defines it for
++  # C++, so lua_Integer is `long long` in C and C++ translation units alike.
++  EXTRA_CPP_FLAGS += -include climits
++endif
++
+ # Automatic settings for PC port(s)
+ 
+ WINDOWS_BUILD ?= 0
+@@ -357,6 +379,10 @@ ifeq ($(TARGET_RK3588),1) # Define RK3588 to change SDL2 title & GLES2 hints
+   DEFINES += USE_GLES=1
+ endif
+ 
++ifeq ($(TARGET_SWITCH),1) # Mesa (nouveau) through EGL, GLES2 path like the Raspberry Pi
++  DEFINES += USE_GLES=1 TARGET_SWITCH=1
++endif
++
+ ifeq ($(OSX_BUILD),1) # Modify GFX & SDL2 for OSX GL
+   DEFINES += OSX_BUILD=1
+ endif
+@@ -456,6 +482,12 @@ ifeq ($(TARGET_RK3588),1)
+   EXE := $(BUILD_DIR)/sm64coopdx.arm
+ endif
+ 
++ifeq ($(TARGET_SWITCH),1)
++  EXE := $(BUILD_DIR)/sm64coopdx.elf
++  NRO := $(BUILD_DIR)/sm64coopdx.nro
++  NACP := $(BUILD_DIR)/sm64coopdx.nacp
++endif
++
+ ELF            := $(BUILD_DIR)/$(TARGET).elf
+ LIBULTRA       := $(BUILD_DIR)/libultra.a
+ LD_SCRIPT      := sm64.ld
+@@ -478,6 +510,10 @@ endif
+ 
+ SRC_DIRS += src/pc/mumble
+ 
++ifeq ($(TARGET_SWITCH),1)
++  SRC_DIRS += src/pc/switch
++endif
++
+ ULTRA_SRC_DIRS := lib/src lib/src/math lib/asm lib/data
+ ULTRA_BIN_DIRS := lib/bin
+ 
+@@ -739,6 +775,10 @@ endif
+ # SDL can be used by different systems, so we consolidate all of that shit into this
+ 
+ SDLCONFIG := $(CROSS)sdl2-config
++ifeq ($(TARGET_SWITCH),1)
++  SDLCONFIG := $(SWITCH_PORTLIBS)/bin/sdl2-config
++  BACKEND_CFLAGS += -D__SWITCH__ $(SWITCH_ARCH) -isystem $(DEVKITPRO)/libnx/include -I$(SWITCH_PORTLIBS)/include -I$(SWITCH_DEPS)/include
++endif
+ BACKEND_CFLAGS += -DHAVE_SDL2=1
+ 
+ ifeq ($(OSX_BUILD),1)
+@@ -971,6 +1011,16 @@ ifeq ($(OSX_BUILD),0)
+   LDFLAGS += -latomic
+ endif
+ 
++ifeq ($(TARGET_SWITCH),1)
++  # Replace the desktop link line entirely: static newlib/libnx binary.
++  LDFLAGS := -specs=$(DEVKITPRO)/libnx/switch.specs $(SWITCH_ARCH) -Wl,-Map,$(BUILD_DIR)/sm64coopdx.map \
++             -L$(SWITCH_DEPS)/lib -L$(SWITCH_PORTLIBS)/lib -L$(DEVKITPRO)/libnx/lib
++  ifeq ($(COOPNET),1)
++    LDFLAGS += -l:libcoopnet.a -l:libjuice.a
++  endif
++  LDFLAGS += -l:liblua53.a -lcurl -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau -lz -lstdc++ -lnx -lm -lpthread
++endif
++
+ #==============================================================================#
+ # Extra CC Flags                                                               #
+ #==============================================================================#
+@@ -1120,6 +1170,23 @@ endef
+ #all: $(ROM)
+ all: $(EXE)
+ 
++ifeq ($(TARGET_SWITCH),1)
++# Nintendo Switch: wrap the ELF into a homebrew .nro with title/author/version/icon.
++SWITCH_APP_TITLE   ?= sm64coopdx
++SWITCH_APP_AUTHOR  ?= Coop Deluxe Team / Switch port
++SWITCH_APP_VERSION ?= $(shell sed -n 's/^\#define SM64COOPDX_VERSION "v\(.*\)"/\1/p' src/pc/network/version.h)
++SWITCH_ICON        ?= ../port/assets/icon.jpg
++
++all: $(NRO)
++
++$(NACP): src/pc/network/version.h
++	$(V)$(DEVKITPRO)/tools/bin/nacptool --create "$(SWITCH_APP_TITLE)" "$(SWITCH_APP_AUTHOR)" "$(SWITCH_APP_VERSION)" $@
++
++$(NRO): $(EXE) $(NACP)
++	@$(PRINT) "$(GREEN)Building NRO: $(BLUE)$@ $(NO_COL)\n"
++	$(V)$(DEVKITPRO)/tools/bin/elf2nro $< $@ --nacp=$(NACP) $(if $(wildcard $(SWITCH_ICON)),--icon=$(SWITCH_ICON))
++endif
++
+ ifeq ($(WINDOWS_BUILD),1)
+ MAPFILE = $(BUILD_DIR)/coop.map
+ exemap: $(EXE)

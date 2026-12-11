@@ -1,0 +1,64 @@
+diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
+index 0d4f9f7..9ff4b67 100644
+--- a/src/pc/pc_main.c
++++ b/src/pc/pc_main.c
+@@ -64,6 +64,11 @@
+ 
+ #include "pc/mumble/mumble.h"
+ 
++#ifdef TARGET_SWITCH
++#include "pc/switch/switch_platform.h"
++#include "pc/djui/djui_popup.h"
++#endif
++
+ #if defined(_WIN32)
+ #include <windows.h>
+ #endif
+@@ -476,9 +481,11 @@ void* main_game_init(UNUSED void* dummy) {
+     enable_queued_dynos_packs();
+     sync_objects_init_system();
+ 
++#ifndef TARGET_SWITCH // updates on Switch are installed with the installer .nro
+     if (gCLIOpts.network != NT_SERVER && !gCLIOpts.skipUpdateCheck) {
+         check_for_updates();
+     }
++#endif
+ 
+     LOADING_SCREEN_MUTEX(loading_screen_set_segment_text("Loading ROM Assets"));
+     rom_assets_load();
+@@ -501,6 +508,11 @@ void* main_game_init(UNUSED void* dummy) {
+ }
+ 
+ int main(int argc, char *argv[]) {
++#ifdef TARGET_SWITCH
++    switch_platform_init(argc, argv);
++    atexit(switch_platform_exit);
++#endif
++
+     // handle terminal arguments
+     if (!parse_cli_opts(argc, argv)) { return 0; }
+ 
+@@ -577,6 +589,12 @@ int main(int argc, char *argv[]) {
+     djui_init_late();
+     djui_console_message_dequeue();
+ 
++#ifdef TARGET_SWITCH
++    if (switch_is_applet_mode()) {
++        djui_popup_create("\\#ffffa0\\Applet mode: memory is limited.\\#dcdcdc\\\nFor full memory (needed by many mods), hold R\nwhile launching any game to open the Homebrew Menu.", 3);
++    }
++#endif
++
+     show_update_popup();
+ 
+     if (can_update_game()) {
+@@ -612,6 +630,10 @@ int main(int argc, char *argv[]) {
+ 
+     // main loop
+     while (true) {
++#ifdef TARGET_SWITCH
++        // HOME menu -> close: leave cleanly so the config and saves are written.
++        if (!switch_platform_should_run()) { game_exit(); }
++#endif
+         debug_context_reset();
+         CTX_BEGIN(CTX_TOTAL);
+         gWindowApi->main_loop(produce_one_frame);

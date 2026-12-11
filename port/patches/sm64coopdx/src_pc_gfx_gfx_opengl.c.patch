@@ -1,0 +1,17 @@
+diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
+index ff35d03..22f06ef 100644
+--- a/src/pc/gfx/gfx_opengl.c
++++ b/src/pc/gfx/gfx_opengl.c
+@@ -835,10 +835,12 @@ static void gfx_opengl_init(void) {
+ 
+     glBindBuffer(GL_ARRAY_BUFFER, opengl_vbo);
+ 
++#ifndef TARGET_SWITCH // GLES2 headers do not declare VAOs; this path is desktop-GL only anyway
+     if (vmajor >= 3 && !is_es) {
+         glGenVertexArrays(1, &opengl_vao);
+         glBindVertexArray(opengl_vao);
+     }
++#endif
+ 
+     glDepthFunc(GL_LEQUAL);
+     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

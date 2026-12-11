@@ -1,0 +1,22 @@
+diff --git a/src/pc/mumble/mumble.c b/src/pc/mumble/mumble.c
+index dfe8146..958973c 100644
+--- a/src/pc/mumble/mumble.c
++++ b/src/pc/mumble/mumble.c
+@@ -15,6 +15,8 @@
+ 
+ #ifdef _WIN32
+ 	#include <windows.h>
++#elif defined(TARGET_SWITCH)
++	// No Mumble client (and no POSIX shared memory) on Switch: positional audio link disabled.
+ #else
+ 	#include <sys/mman.h>
+ 	#include <fcntl.h> /* For O_* constants */
+@@ -41,6 +43,8 @@ void mumble_init(void) {
+ 		hMapObject = NULL;
+ 		return;
+ 	}
++#elif defined(TARGET_SWITCH)
++	return;
+ #else
+ 	char memname[256];
+ 	snprintf(memname, 256, "/MumbleLink.%d", getuid());

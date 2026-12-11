@@ -1,0 +1,145 @@
+diff --git a/src/conn_poll.c b/src/conn_poll.c
+index a8462c0..40860a4 100644
+--- a/src/conn_poll.c
++++ b/src/conn_poll.c
+@@ -16,11 +16,17 @@
+ #include <assert.h>
+ #include <string.h>
+ 
++// libnx (Nintendo Switch) has no pipe(): wake the poll thread through a loopback UDP
++// socket, like on Windows.
++#if defined(_WIN32) || defined(__SWITCH__)
++#define JUICE_POLL_INTERRUPT_SOCKET
++#endif
++
+ #define BUFFER_SIZE 4096
+ 
+ typedef struct registry_impl {
+ 	thread_t thread;
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	socket_t interrupt_sock;
+ #else
+ 	int interrupt_pipe_out;
+@@ -64,10 +70,14 @@ int conn_poll_registry_init(conn_registry_t *registry, udp_socket_config_t *conf
+ 		return -1;
+ 	}
+ 
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	udp_socket_config_t interrupt_config;
+ 	memset(&interrupt_config, 0, sizeof(interrupt_config));
++#ifdef __SWITCH__
++	interrupt_config.bind_address = "127.0.0.1";
++#else
+ 	interrupt_config.bind_address = "localhost";
++#endif
+ 	registry_impl->interrupt_sock = udp_create_socket(&interrupt_config);
+ 	if (registry_impl->interrupt_sock == INVALID_SOCKET) {
+ 		JLOG_FATAL("Dummy socket creation failed");
+@@ -100,7 +110,7 @@ int conn_poll_registry_init(conn_registry_t *registry, udp_socket_config_t *conf
+ 	return 0;
+ 
+ error:
+-#ifndef _WIN32
++#ifndef JUICE_POLL_INTERRUPT_SOCKET
+ 	close(registry_impl->interrupt_pipe_out);
+ 	close(registry_impl->interrupt_pipe_in);
+ #endif
+@@ -115,7 +125,7 @@ void conn_poll_registry_cleanup(conn_registry_t *registry) {
+ 	JLOG_VERBOSE("Waiting for connections thread");
+ 	thread_join(registry_impl->thread, NULL);
+ 
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	closesocket(registry_impl->interrupt_sock);
+ #else
+ 	close(registry_impl->interrupt_pipe_out);
+@@ -144,7 +154,7 @@ int conn_poll_prepare(conn_registry_t *registry, pfds_record_t *pfds, timestamp_
+ 	registry_impl_t *registry_impl = registry->impl;
+ 	struct pollfd *interrupt_pfd = pfds->pfds;
+ 	assert(interrupt_pfd);
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	interrupt_pfd->fd = registry_impl->interrupt_sock;
+ #else
+ 	interrupt_pfd->fd = registry_impl->interrupt_pipe_in;
+@@ -210,7 +220,7 @@ int conn_poll_recv(socket_t sock, char *buffer, size_t size, addr_record_t *src)
+ int conn_poll_process(conn_registry_t *registry, pfds_record_t *pfds) {
+ 	struct pollfd *interrupt_pfd = pfds->pfds;
+ 	if (interrupt_pfd->revents & POLLIN) {
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 		char dummy;
+ 		addr_record_t src;
+ 		while (udp_recvfrom(interrupt_pfd->fd, &dummy, 1, &src) >= 0) {
+@@ -378,7 +388,7 @@ int conn_poll_interrupt(juice_agent_t *agent) {
+ 	JLOG_VERBOSE("Interrupting connections thread");
+ 
+ 	char dummy = 0;
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	if (udp_sendto_self(registry_impl->interrupt_sock, &dummy, 0) < 0) {
+ 		if (sockerrno != SEAGAIN && sockerrno != SEWOULDBLOCK) {
+ 			JLOG_WARN("Failed to interrupt poll by triggering socket, errno=%d", sockerrno);
+diff --git a/src/picohash.h b/src/picohash.h
+index ff2e830..2aeb9b0 100644
+--- a/src/picohash.h
++++ b/src/picohash.h
+@@ -19,6 +19,8 @@
+ 
+ #ifdef _WIN32
+ /* assume Windows is little endian */
++#elif defined __SWITCH__
++/* Nintendo Switch (AArch64) is little endian; newlib has no <endian.h> */
+ #elif defined __BIG_ENDIAN__
+ #define _PICOHASH_BIG_ENDIAN
+ #elif defined __LITTLE_ENDIAN__
+diff --git a/src/socket.h b/src/socket.h
+index 93899f5..9341784 100644
+--- a/src/socket.h
++++ b/src/socket.h
+@@ -81,8 +81,13 @@ typedef ULONG nfds_t;
+ #define NO_PMTUDISC
+ #endif
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__)
+ #define NO_IFADDRS
++#elif defined(__SWITCH__)
++// libnx has neither getifaddrs() nor SIOCGIFCONF: the console has a single
++// network interface whose IPv4 address gethostid() returns (see udp.c).
++#define NO_IFADDRS
++#define JUICE_SWITCH_HOSTID
+ #else
+ #include <ifaddrs.h>
+ #endif
+diff --git a/src/udp.c b/src/udp.c
+index 993ec0f..c2a4ba5 100644
+--- a/src/udp.c
++++ b/src/udp.c
+@@ -546,6 +546,24 @@ int udp_get_addrs(socket_t sock, addr_record_t *records, size_t count) {
+ 
+ 	freeifaddrs(ifas);
+ 
++#elif defined(JUICE_SWITCH_HOSTID)
++	(void)sock;
++	struct sockaddr_in sin;
++	memset(&sin, 0, sizeof(sin));
++	sin.sin_family = AF_INET;
++	sin.sin_addr.s_addr = (in_addr_t)gethostid(); // already in network byte order
++	struct sockaddr *sa = (struct sockaddr *)&sin;
++	socklen_t len;
++	if (sin.sin_addr.s_addr != 0 && !addr_is_local(sa) && (len = addr_get_len(sa)) > 0) {
++		++ret;
++		if (current != end) {
++			memcpy(&current->addr, sa, len);
++			current->len = len;
++			addr_set_port((struct sockaddr *)&current->addr, port);
++			++current;
++		}
++	}
++
+ #else // NO_IFADDRS defined
+ 	char buf[4096];
+ 	struct ifconf ifc;

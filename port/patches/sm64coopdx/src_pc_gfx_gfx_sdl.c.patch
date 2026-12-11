@@ -1,0 +1,106 @@
+diff --git a/src/pc/gfx/gfx_sdl.c b/src/pc/gfx/gfx_sdl.c
+index be965e8..36630ef 100644
+--- a/src/pc/gfx/gfx_sdl.c
++++ b/src/pc/gfx/gfx_sdl.c
+@@ -34,6 +34,7 @@
+ #include "gfx_screen_config.h"
+ #include "../pc_main.h"
+ #include "../configfile.h"
++#include "../platform.h"
+ #include "../cliopts.h"
+ 
+ #include "pc/controller/controller_keyboard.h"
+@@ -72,6 +73,9 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
+ }
+ 
+ static void gfx_sdl_set_fullscreen(void) {
++#ifdef TARGET_SWITCH
++    return; // the window always covers the whole screen
++#endif
+     if (configWindow.reset)
+         configWindow.fullscreen = false;
+     if (configWindow.fullscreen == IS_FULLSCREEN())
+@@ -86,6 +90,14 @@ static void gfx_sdl_set_fullscreen(void) {
+ }
+ 
+ static void gfx_sdl_reset_dimension_and_pos(void) {
++#ifdef TARGET_SWITCH
++    // The window size follows the console (1280x720 handheld, 1920x1080 docked); only
++    // apply settings that make sense here.
++    configWindow.reset = false;
++    configWindow.exiting_fullscreen = false;
++    if (configWindow.settings_changed) { gfx_sdl_set_vsync(configWindow.vsync); }
++    return;
++#endif
+     if (configWindow.exiting_fullscreen) {
+         configWindow.exiting_fullscreen = false;
+         SDL_ShowCursor(0);
+@@ -117,7 +129,11 @@ static void gfx_sdl_init(const char *window_title) {
+ 
+     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+     SDL_Init(SDL_INIT_VIDEO);
++#ifndef TARGET_SWITCH
++    // On Switch, starting SDL text input opens the software keyboard: text fields
++    // open it on demand instead (djui_inputbox.c).
+     SDL_StartTextInput();
++#endif
+ 
+     if (configWindow.msaa > 0) {
+         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+@@ -138,12 +154,35 @@ static void gfx_sdl_init(const char *window_title) {
+     int xpos = (configWindow.x == WAPI_WIN_CENTERPOS) ? SDL_WINDOWPOS_CENTERED : configWindow.x;
+     int ypos = (configWindow.y == WAPI_WIN_CENTERPOS) ? SDL_WINDOWPOS_CENTERED : configWindow.y;
+ 
++#ifdef TARGET_SWITCH
++    // Native resolution of the current mode: 1280x720 handheld, 1920x1080 docked.
++    // SDL resizes the window when the console is docked or undocked.
++    SDL_DisplayMode mode;
++    if (SDL_GetCurrentDisplayMode(0, &mode) == 0 && mode.w > 0 && mode.h > 0) {
++        configWindow.w = mode.w;
++        configWindow.h = mode.h;
++    } else {
++        configWindow.w = 1280;
++        configWindow.h = 720;
++    }
++    configWindow.fullscreen = true;
++    wnd = SDL_CreateWindow(
++        window_title,
++        0, 0, configWindow.w, configWindow.h,
++        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN
++    );
++    if (!wnd) { sys_fatal("Could not create the game window:\n%s", SDL_GetError()); }
++#else
+     wnd = SDL_CreateWindow(
+         window_title,
+         xpos, ypos, configWindow.w, configWindow.h,
+         SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE
+     );
++#endif
+     ctx = SDL_GL_CreateContext(wnd);
++#ifdef TARGET_SWITCH
++    if (!ctx) { sys_fatal("Could not create the OpenGL ES context:\n%s", SDL_GetError()); }
++#endif
+ 
+     gfx_sdl_set_vsync(configWindow.vsync);
+ 
+@@ -350,11 +389,20 @@ static void gfx_sdl_shutdown(void) {
+ }
+ 
+ static bool gfx_sdl_has_focus(void) {
++#ifdef TARGET_SWITCH
++    return true; // the system suspends the whole application when it loses focus
++#endif
+     return (SDL_GetWindowFlags(wnd) & SDL_WINDOW_INPUT_FOCUS);
+ }
+ 
++#ifdef TARGET_SWITCH
++// Text fields open the system keyboard themselves (djui_inputbox.c).
++static void gfx_sdl_start_text_input(void) { }
++static void gfx_sdl_stop_text_input(void) { }
++#else
+ static void gfx_sdl_start_text_input(void) { SDL_StartTextInput(); }
+ static void gfx_sdl_stop_text_input(void) { SDL_StopTextInput(); }
++#endif
+ 
+ static char* gfx_sdl_get_clipboard_text(void) {
+     static char clipboard_buf[WAPI_CLIPBOARD_BUFSIZ];

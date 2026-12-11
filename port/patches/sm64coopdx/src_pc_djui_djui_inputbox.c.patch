@@ -1,0 +1,71 @@
+diff --git a/src/pc/djui/djui_inputbox.c b/src/pc/djui/djui_inputbox.c
+index d5c4bde..2bb0b9d 100644
+--- a/src/pc/djui/djui_inputbox.c
++++ b/src/pc/djui/djui_inputbox.c
+@@ -7,6 +7,9 @@
+ #include "pc/pc_main.h"
+ #include "game/segment2.h"
+ #include "pc/controller/controller_keyboard.h"
++#ifdef TARGET_SWITCH
++#include "pc/switch/switch_platform.h"
++#endif
+ 
+ #define DJUI_INPUTBOX_YOFF (-3)
+ #define DJUI_INPUTBOX_MAX_BLINK 50
+@@ -337,15 +340,43 @@ void djui_inputbox_on_key_up(UNUSED struct DjuiBase *base, int scancode) {
+     }
+ }
+ 
++#ifdef TARGET_SWITCH
++// Switch has no physical keyboard: when a text field gets focus, open the system
++// software keyboard on its next render (outside the focus-change callback, so that
++// confirming can safely move the focus again).
++static struct DjuiBase* sSwitchKeyboardPending = NULL;
++
++static void djui_inputbox_switch_keyboard(struct DjuiInputbox* inputbox) {
++    bool password = (inputbox->passwordChar[0] != '\0');
++    bool confirmed = switch_swkbd_edit(inputbox->buffer, inputbox->bufferSize, NULL, password);
++    if (confirmed) {
++        djui_inputbox_move_cursor_to_end(inputbox); // also fires the value-change callback
++    }
++    // Behave like a keyboard user pressing Enter (OK) or Esc (Cancel).
++    djui_interactable_set_input_focus(NULL);
++    if (confirmed && inputbox->on_enter_press) {
++        inputbox->on_enter_press(inputbox);
++    } else if (!confirmed && inputbox->on_escape_press) {
++        inputbox->on_escape_press(inputbox);
++    }
++}
++#endif
++
+ void djui_inputbox_on_focus_begin(UNUSED struct DjuiBase* base) {
+     gDjuiInputHeldShift   = 0;
+     gDjuiInputHeldControl = 0;
+     gDjuiInputHeldAlt     = 0;
+     gWindowApi->start_text_input();
++#ifdef TARGET_SWITCH
++    sSwitchKeyboardPending = base;
++#endif
+ }
+ 
+ void djui_inputbox_on_focus_end(UNUSED struct DjuiBase* base) {
+     gWindowApi->stop_text_input();
++#ifdef TARGET_SWITCH
++    if (sSwitchKeyboardPending == base) { sSwitchKeyboardPending = NULL; }
++#endif
+ }
+ 
+ void djui_inputbox_on_text_input(struct DjuiBase *base, char* text) {
+@@ -559,6 +590,12 @@ static void djui_inputbox_keep_selection_in_view(struct DjuiInputbox* inputbox)
+ 
+ static bool djui_inputbox_render(struct DjuiBase* base) {
+     struct DjuiInputbox* inputbox = (struct DjuiInputbox*)base;
++#ifdef TARGET_SWITCH
++    if (sSwitchKeyboardPending == base && gInteractableFocus == base) {
++        sSwitchKeyboardPending = NULL;
++        djui_inputbox_switch_keyboard(inputbox);
++    }
++#endif
+     struct DjuiBaseRect* comp     = &base->comp;
+     const struct DjuiFont* font   = gDjuiFonts[configDjuiThemeFont == 0 ? FONT_NORMAL : FONT_ALIASED];
+     djui_rect_render(base);
