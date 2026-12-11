@@ -1,8 +1,51 @@
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
-index ff35d03..b581877 100644
+index ff35d03..615f2c4 100644
 --- a/src/pc/gfx/gfx_opengl.c
 +++ b/src/pc/gfx/gfx_opengl.c
-@@ -568,8 +568,15 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+@@ -356,8 +356,14 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+         append_line(fs_buf, &fs_len, "    vec4 c2 = TEX_OFFSET(vec2(offset.x, offset.y - sign(offset.y)));");
+         append_line(fs_buf, &fs_len, "    return c0 + abs(offset.x)*(c1-c0) + abs(offset.y)*(c2-c0);");
+         append_line(fs_buf, &fs_len, "}");
++#ifdef TARGET_SWITCH
++        // GLSL ES 1.00 reserves the word "filter".
++        append_line(fs_buf, &fs_len, "vec4 sampleTex(in sampler2D tex, in vec2 uv, in vec2 texSize, in bool dofilter, in int filterMode) {");
++        append_line(fs_buf, &fs_len, "    if (dofilter && filterMode == 2)");
++#else
+         append_line(fs_buf, &fs_len, "vec4 sampleTex(in sampler2D tex, in vec2 uv, in vec2 texSize, in bool dofilter, in int filter) {");
+         append_line(fs_buf, &fs_len, "    if (dofilter && filter == 2)");
++#endif
+         append_line(fs_buf, &fs_len, "        return filter3point(tex, uv, texSize);");
+         append_line(fs_buf, &fs_len, "    else");
+         append_line(fs_buf, &fs_len, "        return texture2D(tex, uv);");
+@@ -506,7 +512,12 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+ 
+         // exposure
+         append_line(fs_buf, &fs_len, "if (uShaderFlags[4] == 1) {");
++#ifdef TARGET_SWITCH
++        // GLSL ES 1.00 has no implicit int -> float conversion.
++        append_line(fs_buf, &fs_len, "texel.rgb = texel.rgb + (uShaderFlagValues[4] - 2.0) * texel.rgb + texel.rgb;");
++#else
+         append_line(fs_buf, &fs_len, "texel.rgb = texel.rgb + (uShaderFlagValues[4] - 2) * texel.rgb + texel.rgb;");
++#endif
+         append_line(fs_buf, &fs_len, "}");
+ 
+         // dithering
+@@ -516,8 +527,14 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+ 
+         // posterization
+         append_line(fs_buf, &fs_len, "if (uShaderFlags[6] == 1) {");
++#ifdef TARGET_SWITCH
++        // Same value as int(max(1.0, v)), kept as a float: GLSL ES 1.00 cannot multiply vec3 by int.
++        append_line(fs_buf, &fs_len, "float levels = floor(max(1.0, uShaderFlagValues[6]));");
++        append_line(fs_buf, &fs_len, "texel.rgb = floor(texel.rgb * levels) / levels;");
++#else
+         append_line(fs_buf, &fs_len, "int levels = int(max(1.0, uShaderFlagValues[6]));");
+         append_line(fs_buf, &fs_len, "texel.rgb = floor(texel.rgb * levels) / levels;");
++#endif
+         append_line(fs_buf, &fs_len, "}");
+ 
+         // scan lines
+@@ -568,8 +585,15 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
          glGetShaderiv(vertex_shader, GL_INFO_LOG_LENGTH, &max_length);
          char error_log[1024];
          fprintf(stderr, "Vertex shader compilation failed\n");
@@ -18,7 +61,7 @@ index ff35d03..b581877 100644
          sys_fatal("vertex shader compilation failed (see terminal)");
      }
  
-@@ -582,8 +589,15 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+@@ -582,8 +606,15 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
          glGetShaderiv(fragment_shader, GL_INFO_LOG_LENGTH, &max_length);
          char error_log[1024];
          fprintf(stderr, "Fragment shader compilation failed\n");
@@ -34,7 +77,7 @@ index ff35d03..b581877 100644
          sys_fatal("fragment shader compilation failed (see terminal)");
      }
  
-@@ -835,10 +849,12 @@ static void gfx_opengl_init(void) {
+@@ -835,10 +866,12 @@ static void gfx_opengl_init(void) {
  
      glBindBuffer(GL_ARRAY_BUFFER, opengl_vbo);
  

@@ -16,7 +16,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS; sin medidas hasta tener hardware. No se ha tocado el reloj de la CPU/GPU |
 | 8. Instalador | Verificado (lógica) / Pendiente de hardware (interfaz) | 168 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
-| 9. Pruebas | En curso | Checklist en `docs/TESTING.md` para ejecutar en hardware |
+| 9. Pruebas | En curso (pruebas de host: instalador, shaders GLES) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
 
 ## Pruebas en consola real
@@ -32,8 +32,14 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   vacío: el sistema de archivos de la Switch no permite abrir un archivo dos veces para
   escritura, así que la redirección de stderr fallaba (en emuladores sí funciona).
   Corregido: stdout y stderr se redirigen por la tabla devoptab a un único descriptor
-  (probado en Ryujinx, también desde otros hilos). El motivo del error fatal está
-  pendiente del siguiente `log.txt`.
+  (probado en Ryujinx, también desde otros hilos).
+* Tercera prueba: el log mostró el motivo: "fragment shader compilation failed". El
+  bloque de efectos de shader que sm64coopdx añade a la geometría del nivel
+  (`world_geometry`) no es GLSL ES 1.00 válido: `float - 2` (sin conversión implícita
+  int→float), `vec3 * int` y el parámetro `filter` (palabra reservada). Corregido en
+  `gfx_opengl.c` (bajo `TARGET_SWITCH`). Verificado con `port/tests/shaders`: compila los
+  shaders con el generador real del juego en Mesa GLES 2 (mismo compilador GLSL que la
+  Switch; reproduce exactamente el error de la consola). Pendiente de confirmar en consola.
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
