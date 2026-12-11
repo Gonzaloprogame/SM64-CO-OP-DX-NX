@@ -1,0 +1,39 @@
+# Estado del port
+
+Leyenda: **Verificado** = comprobado con una prueba automática o de compilación en
+este repositorio. **Pendiente de hardware** = implementado y compila, pero no se ha
+ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
+
+| Fase | Estado | Detalle |
+|---|---|---|
+| 1. Auditoría | Verificado | `docs/FEASIBILITY.md` |
+| 2. Arquitectura | Verificado | upstream fijado (v1.5.1, `8cd6e59`) + `port/overlay` + `port/patches` |
+| 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
+| 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
+| 5. Controles/gráficos | Pendiente de hardware | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3 |
+| 6. Multijugador en red | Pendiente de hardware | Sockets UDP directos (libnx BSD sockets) y CoopNet (libjuice parcheado: sin `pipe()`/`ifaddrs`) compilados |
+| 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
+| 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
+| 7. Optimización | No implementado | Objetivo 30 FPS; sin medidas hasta tener hardware. No se ha tocado el reloj de la CPU/GPU |
+| 8. Instalador | Verificado (lógica) / Pendiente de hardware (interfaz) | 168 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
+| 9. Pruebas | En curso | Checklist en `docs/TESTING.md` para ejecutar en hardware |
+| 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
+
+## Cambios respecto al original (resumen)
+
+Todos los cambios al código de sm64coopdx están en `port/patches/sm64coopdx/` (un
+parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
+
+* Desactivado en Switch: Discord SDK, actualizador automático, Mumble (no existen
+  en la plataforma), reinicio por `execl`, cancelación de hilos (`pthread_cancel`).
+* Sustituido: entrada de texto SDL → teclado del sistema; selección fija de mando →
+  sigue al último mando usado; mensaje de "falta la ROM" adaptado a la SD.
+* Añadido: inicialización de libnx (sockets, registro en `user/log.txt`, aviso en
+  modo applet, error del sistema en errores fatales).
+
+## Limitaciones conocidas
+
+* No se ha ejecutado nada en hardware: cualquier fallo en tiempo de ejecución
+  (render, audio, memoria) está sin descubrir.
+* El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
+* Un solo jugador por consola hasta la fase 6b.

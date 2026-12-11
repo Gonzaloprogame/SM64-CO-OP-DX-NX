@@ -39,9 +39,11 @@ dynos/                             DynOS (modelos/texturas personalizados, C++17
 
 Clave para la legalidad: **la compilación no necesita la ROM.** Los assets
 gráficos y de audio se extraen en tiempo de ejecución de `baserom.<región>.z64`,
-que aporta el usuario. Por tanto, el `.nro` resultante no contiene contenido de
-Nintendo, y el instalador solo tiene que colocar la ROM del usuario donde el juego
-la busca.
+que aporta el usuario. Por tanto, el `.nro` resultante contiene lo mismo que las
+versiones oficiales de sm64coopdx para PC: el código (decompilación + Co-Op DX) y
+los assets propios del equipo de Co-Op DX (voces y texturas personalizadas). Los
+assets originales del juego no se distribuyen: se extraen en tiempo de ejecución
+de la ROM del usuario, y el instalador solo coloca esa ROM donde el juego la busca.
 
 ## 3. Inventario de compatibilidad
 

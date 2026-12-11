@@ -1,1 +1,55 @@
-# SM64-CO-OP-DX-NX
+# SM64 Co-Op DX: port nativo para Nintendo Switch (homebrew)
+
+Port de [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx) v1.5.1 a Nintendo
+Switch como aplicación homebrew (`.nro`) compilada con devkitA64 + libnx. No es
+emulación ni streaming.
+
+**Estado:** compila y enlaza; **no se ha probado todavía en hardware.** Consulta
+[docs/STATUS.md](docs/STATUS.md) antes de usarlo.
+
+## Contenido legal
+Este repositorio y sus `.nro` **no incluyen la ROM ni assets originales de Nintendo**.
+Contienen el código y los assets propios del equipo de Co-Op DX, igual que las
+versiones oficiales para PC. Necesitas tu propia copia de *Super Mario 64* (USA) en
+formato `.z64`; el juego extrae los assets de ella al arrancar.
+
+## Estructura
+```
+upstream/        sm64coopdx (submódulo, commit fijado)
+deps/            Lua 5.3, libjuice, coopnet (submódulos) + parches para Switch
+port/overlay/    archivos nuevos del port (src/pc/switch)
+port/patches/    parches por archivo sobre upstream (todo bajo TARGET_SWITCH)
+installer/       instalador .nro (SDL2) y pruebas del núcleo en el host
+scripts/         build.sh, empaquetado y verificación
+docker/          imagen de compilación (devkitpro/devkita64 + hexdump)
+docs/            viabilidad, estado, instalación, problemas, pruebas
+```
+
+## Compilar
+Necesitas Docker y git.
+```sh
+git submodule update --init
+scripts/build.sh            # deps + juego + instalador + paquetes
+scripts/build.sh game       # solo build/game/sm64coopdx.nro
+scripts/build.sh installer  # solo build/installer/sm64coopdx-installer.nro
+scripts/build.sh package    # build/dist/*.zip + SHA256SUMS.txt
+```
+
+## Pruebas
+```sh
+make -C installer/tests                       # núcleo del instalador (ASan/UBSan)
+python3 scripts/verify_nro.py build/game/sm64coopdx.nro
+python3 scripts/verify_nro.py --payload build/installer/sm64coopdx-installer.nro
+```
+Pruebas en consola: [docs/TESTING.md](docs/TESTING.md).
+
+## Documentación
+* [Instalación](docs/INSTALL.md)
+* [Solución de problemas](docs/TROUBLESHOOTING.md)
+* [Viabilidad y plan](docs/FEASIBILITY.md)
+* [Estado por fases](docs/STATUS.md)
+
+## Desarrollo del port
+Para modificar el motor: aplica el port sobre `upstream/`, edita y exporta los
+parches con `scripts/export_port.sh`; después restaura el submódulo
+(`git -C upstream checkout -- . && rm -rf upstream/src/pc/switch`).

@@ -1,0 +1,68 @@
+# sm64coopdx para Switch: solución de problemas
+
+Antes de nada, el juego escribe un registro de cada ejecución en
+`/switch/sm64coopdx/user/log.txt`. Adjúntalo siempre que informes de un problema.
+
+## Instalador
+
+| Mensaje | Causa y solución |
+|---|---|
+| **ROM: Not found** | No hay archivos `.z64/.v64/.n64` en las carpetas que se revisan (`/`, `/roms`, `/roms/n64`, `/n64`, `/Download`, `/switch`, `/switch/sm64coopdx/user`). Copia la ROM a una de ellas y elige *Rescan SD card*. |
+| **Super Mario 64 (Japan/Europe): only the USA version is supported** | sm64coopdx solo funciona con la versión USA. |
+| **not an unmodified Super Mario 64 (USA) ROM (checksum mismatch)** | El volcado está modificado (hack, parche, traducción) o dañado. Hace falta un volcado limpio: MD5 `20b854b239203baf6c961b850a4a51a2` (formato `.z64`). |
+| **not an unmodified 8 MB Super Mario 64 dump** | El tamaño no es 8 MB: es otro juego, un hack o un archivo recortado. |
+| **This package: Damaged** | El `.nro` del instalador está incompleto. Vuelve a descargarlo y copiarlo. |
+| **Not enough free space on the SD card** | Libera el espacio indicado y vuelve a intentarlo. |
+| **Integrity check failed for ...** | Lo escrito en la SD no coincide con lo esperado: suele ser una SD dañada o falsificada. Prueba otra vez; si se repite, comprueba la SD (por ejemplo con h2testw o F3 en el PC). |
+| **Cannot write ... read-only or full** | La SD está protegida, llena o con errores de sistema de archivos. Revísala en el PC. |
+| **Cannot replace ... (is the game still open?)** | Cierra sm64coopdx y vuelve a ejecutar el instalador. |
+
+Un fallo a mitad de instalación es seguro: cada archivo se escribe como `.tmp` y solo
+sustituye al anterior después de verificarse. Basta con repetir la instalación.
+
+## El juego
+
+**Pantalla "No ROM found" al arrancar**
+No hay una ROM válida en `/switch/sm64coopdx/user/`. Ejecuta el instalador o copia ahí
+tu ROM USA en formato `.z64`.
+
+**Aviso "Applet mode: memory is limited"**
+Has abierto el Homebrew Menu desde el Álbum. Así el sistema solo concede unos 400 MB.
+Abre el Homebrew Menu **manteniendo R mientras lanzas cualquier juego**. Muchos mods y
+partidas con muchos jugadores lo necesitan.
+
+**El juego se cierra al cargar o al activar mods**
+Casi siempre es falta de memoria: usa el modo título (ver arriba) y desactiva los mods
+grandes. Si ocurre en modo título, envía `log.txt`.
+
+**No puedo conectar con otra consola o con un PC**
+* Las dos partes deben tener **la misma versión** de sm64coopdx (aparece en el menú principal).
+* Conexión directa: el anfitrión debe compartir su IP local (en la misma red) o pública
+  (por Internet, con el puerto UDP 7777 redirigido en el router).
+* Comprueba que la Switch tiene conexión (Configuración del sistema → Internet).
+* El modo avión o una red con aislamiento de clientes (Wi-Fi de invitados) bloquea la
+  conexión local.
+
+**Me desconecto al escribir en el chat**
+Mientras el teclado del sistema está abierto, el juego se detiene. Si tardas mucho en
+escribir, el anfitrión puede expulsarte por inactividad. Escribe mensajes cortos.
+
+**Un mando no responde**
+Pulsa cualquier botón en él: el último mando que pulsa un botón pasa a controlar el
+juego. Si sigue sin responder, revisa *Options → Controls* (puede que *Disable Gamepads*
+esté activado).
+
+**El rendimiento baja**
+* Desactiva *Options → Display → Anti-aliasing*.
+* Si la tasa varía mucho, ajusta *Framerate Mode* / *Frame Limit* a 30 en *Options → Display*.
+* Los mods con muchos objetos o los niveles personalizados pesados exigen más a la CPU.
+* Anota el nivel, el número de jugadores y los mods activos, y adjunta `log.txt`.
+
+**Pantalla negra al conectar o desconectar el dock**
+Avísanos con `log.txt`: el juego debería adaptarse a 720p (portátil) y 1080p (televisor)
+sin reiniciar.
+
+## Restaurar la configuración
+
+Borra `/switch/sm64coopdx/user/sm64config.txt` (se regenera con los valores por defecto).
+No toques `sm64_save_file.bin` si quieres conservar tus partidas.

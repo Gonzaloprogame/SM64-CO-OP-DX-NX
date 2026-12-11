@@ -55,7 +55,11 @@ build_game() {
 }
 
 build_installer() {
-    make -C "${ROOT}/installer" -j"${JOBS}" GAME_VERSION="${VERSION}" PORT_VERSION="${PORT_VERSION}"
+    # The installer carries the game: stage the game files and their manifest into its RomFS.
+    "${ROOT}/scripts/stage_payload.sh" "${OUT}/src/build/us_pc" "${OUT}/installer-romfs" "${VERSION}" "${PORT_VERSION}"
+    rm -f "${ROOT}/installer/sm64coopdx-installer.nro" # RomFS changes are not tracked by make
+    make -C "${ROOT}/installer" -j"${JOBS}" GAME_VERSION="${VERSION}" PORT_VERSION="${PORT_VERSION}" \
+        ROMFS="${OUT}/installer-romfs"
     mkdir -p "${OUT}/installer"
     cp "${ROOT}/installer/sm64coopdx-installer.nro" "${OUT}/installer/"
     echo "[build] installer: ${OUT}/installer/sm64coopdx-installer.nro"
