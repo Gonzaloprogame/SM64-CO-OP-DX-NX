@@ -29,10 +29,12 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   ROM no se puede probar más allá.
 * Instalador: menú, detección de payload/ROM/espacio, confirmación sin ROM, barra de
   progreso, instalación completa; los archivos de la SD emulada son idénticos al
-  payload, se escribe el manifiesto y no quedan `.tmp`.
+  payload, se escribe el manifiesto y no quedan `.tmp`. Desinstalar conservando datos
+  borra el juego y mantiene `user/` (partida y configuración) intacto.
 * Encontrado y corregido gracias al emulador: `log.txt` vacío (búfer completo), el
   instalador dependía de la fuente del sistema (ahora DejaVu Sans incluida), el
-  diálogo de desinstalar empezaba en una opción destructiva y daba la vuelta.
+  diálogo de desinstalar empezaba en una opción destructiva y daba la vuelta, y
+  el desinstalador llamaba a `rmdir` sobre carpetas no vacías (Ryujinx fallaba).
 
 ## Cambios respecto al original (resumen)
 
