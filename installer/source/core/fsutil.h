@@ -9,6 +9,9 @@
 
 bool fs_exists(const char *path);
 bool fs_is_dir(const char *path);
+// True when the directory exists and holds no entries. Check before rmdir(): some
+// implementations (the Ryujinx emulator) fault instead of failing on a non-empty one.
+bool fs_dir_is_empty(const char *path);
 // Size of a regular file, or -1.
 int64_t fs_file_size(const char *path);
 // Creates `path` and all its missing parents.

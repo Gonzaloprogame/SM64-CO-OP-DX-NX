@@ -128,7 +128,7 @@ static void prune_empty_dirs(const char *dir, const char *keep) {
         if (fs_is_dir(child)) { prune_empty_dirs(child, keep); }
     }
     closedir(d);
-    rmdir(dir); // fails harmlessly when not empty
+    if (fs_dir_is_empty(dir)) { rmdir(dir); }
 }
 
 // "<dst>.tmp", or false when the result would not fit (never use a truncated path).

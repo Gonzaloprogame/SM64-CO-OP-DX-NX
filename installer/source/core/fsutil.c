@@ -73,11 +73,11 @@ bool fs_remove_tree(const char *path) {
         if (!fs_remove_tree(child)) { ok = false; }
     }
     closedir(d);
-    if (rmdir(path) != 0) { ok = false; }
+    if (!ok || rmdir(path) != 0) { ok = false; } // never rmdir a directory known to be non-empty
     return ok;
 }
 
-static bool dir_is_empty(const char *path) {
+bool fs_dir_is_empty(const char *path) {
     DIR *d = opendir(path);
     if (!d) { return false; }
     struct dirent *e;
@@ -94,7 +94,7 @@ void fs_remove_empty_dirs(const char *dir, const char *stop) {
     snprintf(cur, sizeof(cur), "%s", dir);
     size_t stopLen = strlen(stop);
     while (strlen(cur) > stopLen && !strncmp(cur, stop, stopLen)) {
-        if (!fs_is_dir(cur) || !dir_is_empty(cur) || rmdir(cur) != 0) { return; }
+        if (!fs_is_dir(cur) || !fs_dir_is_empty(cur) || rmdir(cur) != 0) { return; }
         char *sep = strrchr(cur, '/');
         if (!sep) { return; }
         *sep = '\0';
