@@ -38,24 +38,49 @@ typedef struct {
     u8 padding[7];
 } ContentStorageRecord;
 
+// IApplicationManagerInterface: on [3.0.0+] it has to be requested from ns:am2 (libnx keeps
+// only the getter session open; nsGetServiceSession_ApplicationManagerInterface() is an empty
+// session there, and commands sent to it fail with 0xe401, invalid handle).
+static Result ns_app_manager_open(Service *srv) {
+    if (hosversionBefore(3, 0, 0)) {
+        *srv = *nsGetServiceSession_ApplicationManagerInterface();
+        return 0;
+    }
+    return nsGetApplicationManagerInterface(srv);
+}
+
+static void ns_app_manager_close(Service *srv) {
+    if (!hosversionBefore(3, 0, 0)) { serviceClose(srv); }
+}
+
 static Result ns_push_application_record(u64 appId, const ContentStorageRecord *records, u32 count) {
     const struct {
         u8 lastModifiedEvent; // ApplicationEvent: 3 = Installed
         u8 padding[7];
         u64 applicationId;
     } in = { 3, { 0 }, appId };
-    return serviceDispatchIn(nsGetServiceSession_ApplicationManagerInterface(), 16, in,
+    Service srv;
+    Result rc = ns_app_manager_open(&srv);
+    if (R_FAILED(rc)) { return rc; }
+    rc = serviceDispatchIn(&srv, 16, in,
         .buffer_attrs = { SfBufferAttr_HipcMapAlias | SfBufferAttr_In },
         .buffers = { { records, count * sizeof(*records) } });
+    ns_app_manager_close(&srv);
+    return rc;
 }
 
-static Result ns_delete_application_record(u64 appId) {
-    return serviceDispatchIn(nsGetServiceSession_ApplicationManagerInterface(), 27, appId);
+static Result ns_dispatch_u64(u32 cmd, u64 value) {
+    Service srv;
+    Result rc = ns_app_manager_open(&srv);
+    if (R_FAILED(rc)) { return rc; }
+    rc = serviceDispatchIn(&srv, cmd, value);
+    ns_app_manager_close(&srv);
+    return rc;
 }
 
-static Result ns_invalidate_application_control_cache(u64 appId) {
-    return serviceDispatchIn(nsGetServiceSession_ApplicationManagerInterface(), 404, appId);
-}
+static Result ns_delete_application_record(u64 appId) { return ns_dispatch_u64(27, appId); }
+
+static Result ns_invalidate_application_control_cache(u64 appId) { return ns_dispatch_u64(404, appId); }
 
 static bool ns_has_record(u64 appId) {
     NsApplicationRecord records[32];

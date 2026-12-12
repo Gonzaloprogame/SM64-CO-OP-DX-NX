@@ -62,7 +62,17 @@ Verificado:
   el `.nsp` construido en el emulador es **idéntico byte a byte** al de la herramienta de
   PC con la misma clave.
 
-Sin verificar (Ryujinx no implementa ncm, el servicio de contenido): el registro en el
+Primera prueba en consola (0.2.5): la clave, la escritura de las tres NCA en la SD y la
+base de datos de contenido funcionaron; falló el último paso, *Adding the icon to the
+HOME menu failed: error 2001-0114 (0xe401)* (handle no válido). Causa: desde el firmware
+3.0.0, `nsGetServiceSession_ApplicationManagerInterface()` de libnx es una sesión vacía;
+`IApplicationManagerInterface` hay que pedirla con `nsGetApplicationManagerInterface()`.
+Los tres comandos enviados directamente (16, 27 y 404) usaban la sesión vacía; las
+funciones de libnx (borrar la aplicación, listar registros) no estaban afectadas. Al
+fallar, el instalador deshizo lo escrito. Corregido en la 0.2.6, pendiente de
+confirmar en consola.
+
+Sin verificar en emulador (Ryujinx no implementa ncm, el servicio de contenido): el registro en el
 sistema (*Add the icon*) y *Remove the icon*. En Ryujinx terminan con un error
 controlado, sin cerrarse. Tampoco se puede ver en el emulador la vuelta al menú HOME al
 salir del juego (Ryujinx congela la imagen al terminar cualquier programa).
