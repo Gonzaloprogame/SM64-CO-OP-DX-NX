@@ -57,11 +57,19 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   anfitrión o unirse, con PC o con otra Switch) y de recibir `log.txt`.
 * Séptima prueba (0.2.1): la pantalla genérica del sistema "Se ha cerrado el programa
   a causa de un error" (un fallo de memoria o similar en el código, no el error propio
-  del juego). Sin más datos todavía: falta saber en qué momento ocurrió, `log.txt` y el
-  informe de Atmosphère (`/atmosphere/crash_reports/`), que se puede traducir a funciones
-  con `scripts/symbolize.py` y el `.elf` de la 0.2.1 (guardado, build ID `df219df9…`).
-  Hasta la 0.2.1 el juego no dejaba nada en `log.txt` al fallar así: la 0.2.2 añade un
-  informe de fallo (ver "Informe de fallos" abajo).
+  del juego) **al salir de una partida en línea**. Falta el informe: `log.txt` (0.2.2) o
+  el de Atmosphère (`/atmosphere/crash_reports/`, 0.2.1), que se traduce a funciones con
+  `scripts/symbolize.py` y el `.elf` guardado (0.2.1: build ID `df219df9…`). Hasta la
+  0.2.1 el juego no dejaba nada en `log.txt` al fallar así: la 0.2.2 añade un informe de
+  fallo (ver "Informe de fallos" abajo). Revisado mientras tanto, sin encontrar la causa:
+  * CoopNet al salir: el cliente se destruye en el frame siguiente (`coopnet_update`),
+    lo que cierra los agentes de libjuice y su hilo. Todas las llamadas a callbacks del
+    juego comprueban NULL, y este camino ya pasaba en `coopnettest` (Ryujinx).
+  * Conexión directa: solo cierra el socket.
+  * Audio de mods (miniaudio, lo usa p. ej. el modo Arena): en la Switch solo existe el
+    backend nulo. Iniciar y parar el motor tres veces seguidas funciona en Ryujinx, así
+    que no parece la causa, pero el audio propio de los mods no suena en la Switch
+    (ver limitaciones).
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
@@ -210,5 +218,9 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
   probados; la imagen con antialiasing de la 0.2.1 no está confirmada (el arranque con
   el antialiasing guardado sí: llega al menú).
 * Antialiasing: máximo 4x. El 2x no se ha podido comprobar (el emulador lo dibuja mal).
+* Audio propio de los mods (sonidos y música cargados desde Lua con miniaudio): no suena
+  en la Switch, porque miniaudio no tiene backend para la consola y usa el nulo. El audio
+  del juego (SDL) no se ve afectado. Pendiente: un backend de miniaudio sobre SDL o
+  `audout`.
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.
