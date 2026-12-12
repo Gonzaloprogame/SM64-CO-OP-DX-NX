@@ -506,9 +506,21 @@ static void test_forwarder(void) {
     for (int i = 0; i < 32; i++) { key[i] = (uint8_t)(i * 7 + 1); }
     static uint8_t nso[5000], npdm[600], icon[3000];
     memset(nso, 0x11, sizeof(nso)); memset(npdm, 0x22, sizeof(npdm)); memset(icon, 0x33, sizeof(icon));
+    // minimal NPDM: META header pointing to an ACI0 with the program ID
+    memcpy(npdm, "META", 4);
+    put_le32(npdm + 0x70, 0x100); put_le32(npdm + 0x74, 0x40);
+    memcpy(npdm + 0x100, "ACI0", 4);
+    put_le64(npdm + 0x110, FORWARDER_PROGRAM_ID);
+    CHECK(forwarder_npdm_program_id(npdm, sizeof(npdm)) == FORWARDER_PROGRAM_ID);
+    CHECK(forwarder_npdm_program_id(npdm, 0x120) == 0); // ACI0 runs past the end
+    CHECK(forwarder_npdm_program_id(nso, sizeof(nso)) == 0);
     ForwarderInput in = { nso, sizeof(nso), npdm, sizeof(npdm), icon, sizeof(icon),
                           "SM64 Co-op DX", "sm64coopdx Switch port", "1.5.1", FORWARDER_PROGRAM_ID };
     ForwarderPackage pkg;
+    in.programId = FORWARDER_PROGRAM_ID + 0x1000; // NPDM says otherwise: refused
+    CHECK(!forwarder_build(&pkg, &in, key));
+    forwarder_free(&pkg);
+    in.programId = FORWARDER_PROGRAM_ID;
     CHECK(forwarder_build(&pkg, &in, key));
     static const uint8_t types[FWD_NCA_COUNT] = { 1, 3, 0 };
     static const uint8_t ncaTypes[FWD_NCA_COUNT] = { NCA_CONTENT_PROGRAM, NCA_CONTENT_CONTROL, NCA_CONTENT_META };
@@ -569,6 +581,22 @@ static void test_forwarder(void) {
     forwarder_free(&pkg);
 }
 
+static void test_keys_file(void) {
+    uint8_t k[32];
+    const char *good =
+        "aes_kek_generation_source = 4d870986c45d20722fba1053da92e8a9\r\n"
+        "header_key = 000102030405060708090a0b0c0d0e0f101112131415161718191A1B1C1D1E1F\r\n"
+        "key_area_key_application_00 = 00000000000000000000000000000000\n";
+    CHECK(forwarder_parse_header_key(good, k));
+    for (int i = 0; i < 32; i++) { CHECK(k[i] == i); }
+    CHECK(forwarder_parse_header_key("header_key=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", k) && k[31] == 0xFF);
+    CHECK(!forwarder_parse_header_key("", k));
+    CHECK(!forwarder_parse_header_key("header_key_source = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n", k));
+    CHECK(!forwarder_parse_header_key("header_key = 0001020304\n", k));                 // too short
+    CHECK(!forwarder_parse_header_key("header_key = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00\n", k)); // too long
+    CHECK(!forwarder_parse_header_key("header_key = 0g0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n", k));   // not hex
+}
+
 int main(void) {
     snprintf(sRoot, sizeof(sRoot), "/tmp/sm64coopdx-installer-test-%d", (int)getpid());
     fs_remove_tree(sRoot);
@@ -582,6 +610,7 @@ int main(void) {
     test_pfs0_romfs();
     test_nca();
     test_forwarder();
+    test_keys_file();
 
     fs_remove_tree(sRoot);
     printf("%d checks, %d failures\n", sChecks, sFailures);

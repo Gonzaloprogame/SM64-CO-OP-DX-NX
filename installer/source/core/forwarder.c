@@ -66,11 +66,50 @@ static bool finish_nca(ForwarderPackage *pkg, int i, uint8_t type) {
     return true;
 }
 
+uint64_t forwarder_npdm_program_id(const void *npdm, size_t size) {
+    const uint8_t *p = npdm;
+    if (size < 0x80 || memcmp(p, "META", 4) != 0) { return 0; }
+    uint32_t aciOffset = get_le32(p + 0x70), aciSize = get_le32(p + 0x74);
+    if (aciSize < 0x18 || aciOffset > size || size - aciOffset < aciSize) { return 0; }
+    if (memcmp(p + aciOffset, "ACI0", 4) != 0) { return 0; }
+    return get_le64(p + aciOffset + 0x10);
+}
+
+static int hex_digit(char c) {
+    if (c >= '0' && c <= '9') { return c - '0'; }
+    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
+    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
+    return -1;
+}
+
+bool forwarder_parse_header_key(const char *text, uint8_t key[32]) {
+    // Lines look like "header_key = 0123...": name, optional spaces, '=', optional spaces, 64 hex digits.
+    for (const char *line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+        while (*line == ' ' || *line == '\t') { line++; }
+        if (strncmp(line, "header_key", 10) != 0) { continue; }
+        const char *p = line + 10;
+        while (*p == ' ' || *p == '\t') { p++; }
+        if (*p++ != '=') { continue; }
+        while (*p == ' ' || *p == '\t') { p++; }
+        int i = 0;
+        for (; i < 32; i++) {
+            int hi = hex_digit(p[2 * i]), lo = hi < 0 ? -1 : hex_digit(p[2 * i + 1]);
+            if (hi < 0 || lo < 0) { break; }
+            key[i] = (uint8_t)(hi << 4 | lo);
+        }
+        if (i == 32 && hex_digit(p[64]) < 0) { return true; }
+    }
+    return false;
+}
+
 bool forwarder_build(ForwarderPackage *pkg, const ForwarderInput *in, const uint8_t headerKey[32]) {
     memset(pkg, 0, sizeof(*pkg));
     bool ok = false;
     ByteBuf exefs = { 0 }, romfs = { 0 }, metaFs = { 0 };
     static uint8_t nacp[NACP_SIZE];
+
+    // The program ID in the NPDM must be the entry's ID, or the console refuses to start it.
+    if (forwarder_npdm_program_id(in->npdm, in->npdmSize) != in->programId) { goto done; }
 
     // Program: exefs with the forwarder.
     const NcaFile exefsFiles[] = { { "main", in->nso, in->nsoSize }, { "main.npdm", in->npdm, in->npdmSize } };

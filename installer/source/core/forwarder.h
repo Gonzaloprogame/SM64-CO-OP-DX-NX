@@ -5,7 +5,7 @@
 // port/forwarder) opens /switch/sm64coopdx/sm64coopdx.nro. This module builds its three
 // content archives (program, control = name and icon, meta) with the console's header key,
 // the content meta record that the console's content database needs, and optionally an NSP
-// file with all of it. Portable C (tested on a PC); installing is done in source/home.c.
+// file with all of it. Portable C (tested on a PC); installing is done in source/home.c (console only).
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -45,6 +45,14 @@ typedef struct {
 void forwarder_build_nacp(uint8_t nacp[NACP_SIZE], const char *title, const char *author,
                           const char *displayVersion, uint64_t programId);
 
+// Program ID in an NPDM's ACI0 section (0 if the data is not an NPDM).
+uint64_t forwarder_npdm_program_id(const void *npdm, size_t size);
+
+// Finds "header_key = <64 hex digits>" in the text of a keys file (prod.keys, as written by
+// Lockpick_RCM). Fails if the line is missing or malformed.
+bool forwarder_parse_header_key(const char *text, uint8_t key[32]);
+
+// Builds the three NCAs. Fails if the NPDM's program ID is not `in->programId`.
 bool forwarder_build(ForwarderPackage *pkg, const ForwarderInput *in, const uint8_t headerKey[32]);
 void forwarder_free(ForwarderPackage *pkg);
 

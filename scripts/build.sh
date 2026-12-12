@@ -3,7 +3,8 @@
 #
 #   scripts/build.sh            dependencies + game .nro + installer .nro + SD-card package
 #   scripts/build.sh game       game only          (deps must exist)
-#   scripts/build.sh installer  installer only
+#   scripts/build.sh installer  installer only (builds the HOME menu forwarder first)
+#   scripts/build.sh forwarder  HOME menu forwarder only (port/forwarder)
 #   scripts/build.sh deps       third-party libraries only
 #   scripts/build.sh package    SD-card zip from existing build outputs
 #   scripts/build.sh clean      remove every build output
@@ -59,9 +60,20 @@ build_game() {
     echo "[build] game: ${OUT}/game/sm64coopdx.nro"
 }
 
+build_forwarder() {
+    # Program of the HOME menu icon that the installer creates (based on nx-hbloader).
+    make -C "${ROOT}/port/forwarder" -j"${JOBS}"
+    echo "[build] forwarder: ${ROOT}/port/forwarder/forwarder.nso, forwarder.npdm"
+}
+
 build_installer() {
+    build_forwarder
     # The installer carries the game: stage the game files and their manifest into its RomFS.
     "${ROOT}/scripts/stage_payload.sh" "${OUT}/src/build/us_pc" "${OUT}/installer-romfs" "${VERSION}" "${PORT_VERSION}"
+    # Files for the HOME menu icon, which the installer builds on the console.
+    mkdir -p "${OUT}/installer-romfs/forwarder"
+    cp "${ROOT}/port/forwarder/forwarder.nso" "${ROOT}/port/forwarder/forwarder.npdm" "${OUT}/installer-romfs/forwarder/"
+    cp "${ROOT}/port/assets/icon.jpg" "${OUT}/installer-romfs/forwarder/icon.jpg"
     rm -f "${ROOT}/installer/sm64coopdx-installer.nro" # RomFS changes are not tracked by make
     # Neither are version changes (compiled into the code and the NACP): rebuild on a change.
     local stamp="${ROOT}/installer/build/.versions"
@@ -85,7 +97,7 @@ package() {
 fix_owner() {
     # Files created in the container belong to root; give them back to the host user.
     if [ -n "${HOST_UID:-}" ]; then
-        chown -R "${HOST_UID}:${HOST_GID}" "${OUT}" "${ROOT}/installer" 2>/dev/null || true
+        chown -R "${HOST_UID}:${HOST_GID}" "${OUT}" "${ROOT}/installer" "${ROOT}/port/forwarder" 2>/dev/null || true
     fi
 }
 trap fix_owner EXIT
@@ -95,7 +107,8 @@ case "${TARGET}" in
     deps)      build_deps ;;
     game)      build_game ;;
     installer) build_installer ;;
+    forwarder) build_forwarder ;;
     package)   package ;;
-    clean)     rm -rf "${OUT}"; make -C "${ROOT}/installer" clean ;;
+    clean)     rm -rf "${OUT}"; make -C "${ROOT}/installer" clean; make -C "${ROOT}/port/forwarder" clean ;;
     *)         echo "unknown target: ${TARGET}" >&2; exit 2 ;;
 esac

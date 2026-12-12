@@ -11,11 +11,14 @@
 #include <switch.h>
 
 #include "core/installer.h"
+#include "home.h"
 #include "ui/ui.h"
 
 #define GAME_DIR    "/switch/sm64coopdx"
 #define PAYLOAD_DIR "romfs:/payload"
 #define MAX_ROMS    32
+#define HOME_ASSET_DIR "romfs:/forwarder"
+#define HOME_NSP_PATH  "/switch/sm64coopdx-installer/sm64coopdx-home.nsp"
 
 #ifndef INSTALLER_VERSION
 #define INSTALLER_VERSION "dev"
@@ -33,11 +36,13 @@ typedef enum {
     SCREEN_ROMS,
     SCREEN_CONFIRM_NO_ROM,
     SCREEN_CONFIRM_UNINSTALL,
+    SCREEN_HOME,
     SCREEN_PROGRESS,
     SCREEN_RESULT,
 } Screen;
 
-typedef enum { ACTION_INSTALL, ACTION_ROMS, ACTION_RESCAN, ACTION_UNINSTALL, ACTION_EXIT } Action;
+typedef enum { ACTION_INSTALL, ACTION_ROMS, ACTION_RESCAN, ACTION_HOME, ACTION_UNINSTALL, ACTION_EXIT } Action;
+typedef enum { HOME_OPT_ADD, HOME_OPT_REMOVE, HOME_OPT_NSP, HOME_OPT_BACK } HomeOption;
 
 static struct {
     Screen screen;
@@ -66,6 +71,10 @@ static struct {
 
     Action menu[8];
     int menuCount;
+
+    HomeState home;         // HOME menu icon
+    HomeOption homeOptions[4];
+    int homeOptionCount;
 } S;
 
 // ------------------------------------------------------------------ state
@@ -91,6 +100,7 @@ static void scan_state(void) {
     }
 
     S.freeSpace = fs_free_space("/");
+    home_scan(&S.home, HOME_ASSET_DIR);
 }
 
 static void build_menu(void) {
@@ -98,6 +108,7 @@ static void build_menu(void) {
     if (S.payloadOk) { S.menu[S.menuCount++] = ACTION_INSTALL; }
     S.menu[S.menuCount++] = ACTION_ROMS;
     S.menu[S.menuCount++] = ACTION_RESCAN;
+    if (S.home.assetsOk) { S.menu[S.menuCount++] = ACTION_HOME; }
     if (S.hasManifest || S.gameFilesPresent) { S.menu[S.menuCount++] = ACTION_UNINSTALL; }
     S.menu[S.menuCount++] = ACTION_EXIT;
     if (S.cursor >= S.menuCount) { S.cursor = S.menuCount - 1; }
@@ -117,6 +128,7 @@ static const char *action_label(Action a) {
         case ACTION_INSTALL:   return install_label();
         case ACTION_ROMS:      return "Choose ROM...";
         case ACTION_RESCAN:    return "Rescan SD card";
+        case ACTION_HOME:      return S.home.installed ? "HOME menu icon (installed)..." : "Add an icon to the HOME menu...";
         case ACTION_UNINSTALL: return "Uninstall";
         case ACTION_EXIT:      return "Exit";
     }
@@ -158,6 +170,13 @@ static void finish_task(TaskResult r) {
         snprintf(S.resultText, sizeof(S.resultText), S.task.removeUserData
             ? "sm64coopdx was removed, including saves, settings and the ROM copy."
             : "sm64coopdx was removed. Your saves, settings, mods and ROM copy were kept in " GAME_DIR "/user.");
+        if (S.home.installed) {
+            char msg[512];
+            bool removed = home_uninstall(&S.home, msg, sizeof(msg));
+            size_t len = strlen(S.resultText);
+            snprintf(S.resultText + len, sizeof(S.resultText) - len, removed
+                ? "\n\nThe HOME menu icon was removed too." : "\n\nThe HOME menu icon could not be removed: %s", msg);
+        }
     } else {
         bool romOk = S.task.installRom || S.romInstalled;
         snprintf(S.resultText, sizeof(S.resultText), romOk
@@ -247,10 +266,10 @@ static void draw_main(void) {
     }
 
     // Menu
-    y = y < 440 ? 440 : y;
+    y = y < 420 ? 420 : y;
     for (int i = 0; i < S.menuCount; i++) {
-        int rowY = y + i * 44;
-        if (i == S.cursor) { ui_rect(64, rowY - 4, 520, 42, COLOR_SELECTED); ui_rect(64, rowY - 4, 6, 42, COLOR_ACCENT); }
+        int rowY = y + i * 38;
+        if (i == S.cursor) { ui_rect(64, rowY - 4, 560, 36, COLOR_SELECTED); ui_rect(64, rowY - 4, 6, 36, COLOR_ACCENT); }
         ui_text(90, rowY, FONT_NORMAL, COLOR_TEXT, ALIGN_LEFT, action_label(S.menu[i]));
     }
 
@@ -318,6 +337,58 @@ static void draw_result(void) {
     draw_footer(b, l, 2);
 }
 
+static void build_home_options(void) {
+    S.homeOptionCount = 0;
+    S.homeOptions[S.homeOptionCount++] = HOME_OPT_ADD;
+    if (S.home.installed) { S.homeOptions[S.homeOptionCount++] = HOME_OPT_REMOVE; }
+    S.homeOptions[S.homeOptionCount++] = HOME_OPT_NSP;
+    S.homeOptions[S.homeOptionCount++] = HOME_OPT_BACK;
+}
+
+static const char *home_option_label(HomeOption o) {
+    switch (o) {
+        case HOME_OPT_ADD:    return S.home.installed ? "Reinstall the icon" : "Add the icon to the HOME menu";
+        case HOME_OPT_REMOVE: return "Remove the icon from the HOME menu";
+        case HOME_OPT_NSP:    return "Only save it as an .nsp file on the SD card";
+        case HOME_OPT_BACK:   return "Back";
+    }
+    return "";
+}
+
+static void draw_home(void) {
+    draw_header("HOME menu icon");
+    int y = 130;
+    y += ui_text_wrapped(80, y, UI_W - 160, FONT_SMALL, COLOR_TEXT,
+        "Adds an sm64coopdx icon to the HOME menu. It opens the game with the full memory of the console, "
+        "without the Homebrew Menu. The icon is built on this console with its own keys (/switch/prod.keys, "
+        "dumped with Lockpick_RCM) and needs signature patches, like any forwarder. The game itself stays in "
+        GAME_DIR ".") + 24;
+    UiColor keyColor = S.home.key == HOME_KEY_OK ? COLOR_OK : S.home.key == HOME_KEY_UNVERIFIED ? COLOR_WARN : COLOR_ERROR;
+    draw_status_line(y, "Keys", keyColor, home_key_status_text(&S.home));
+    y += 44;
+    draw_status_line(y, "Icon", S.home.installed ? COLOR_OK : COLOR_DIM, S.home.installed ? "Installed" : "Not installed");
+    y += 60;
+    for (int i = 0; i < S.homeOptionCount; i++) {
+        int rowY = y + i * 44;
+        if (i == S.cursor) { ui_rect(64, rowY - 4, 760, 40, COLOR_SELECTED); ui_rect(64, rowY - 4, 6, 40, COLOR_ACCENT); }
+        ui_text(90, rowY, FONT_NORMAL, COLOR_TEXT, ALIGN_LEFT, home_option_label(S.homeOptions[i]));
+    }
+    static const char *const b[] = { "A", "B" };
+    static const char *const l[] = { "Select", "Back" };
+    draw_footer(b, l, 2);
+}
+
+// The HOME menu operations take well under a second: run them directly and show the result.
+static void run_home_option(HomeOption o) {
+    switch (o) {
+        case HOME_OPT_ADD:    S.resultOk = home_install(&S.home, HOME_ASSET_DIR, S.resultText, sizeof(S.resultText)); break;
+        case HOME_OPT_REMOVE: S.resultOk = home_uninstall(&S.home, S.resultText, sizeof(S.resultText)); break;
+        case HOME_OPT_NSP:    S.resultOk = home_export_nsp(&S.home, HOME_ASSET_DIR, HOME_NSP_PATH, S.resultText, sizeof(S.resultText)); break;
+        case HOME_OPT_BACK:   S.cursor = 0; S.screen = SCREEN_MAIN; return;
+    }
+    S.screen = SCREEN_RESULT;
+}
+
 // ------------------------------------------------------------------ input
 
 static int move_cursor(u64 down, int count) {
@@ -355,6 +426,7 @@ static bool handle_input(u64 down) {
                         break;
                     case ACTION_ROMS:      S.cursor = S.selectedRom > 0 ? S.selectedRom : 0; S.screen = SCREEN_ROMS; break;
                     case ACTION_RESCAN:    scan_state(); build_menu(); break;
+                    case ACTION_HOME:      build_home_options(); S.cursor = 0; S.screen = SCREEN_HOME; break;
                     case ACTION_UNINSTALL: S.cursor = 2; S.screen = SCREEN_CONFIRM_UNINSTALL; break; // default: Cancel
                     case ACTION_EXIT:      return false;
                 }
@@ -386,6 +458,12 @@ static bool handle_input(u64 down) {
                 else { start_uninstall(S.cursor == 1); }
             }
             if (down & HidNpadButton_B) { S.cursor = 0; S.screen = SCREEN_MAIN; }
+            break;
+
+        case SCREEN_HOME:
+            move_cursor_clamped(down, S.homeOptionCount);
+            if (down & HidNpadButton_A) { run_home_option(S.homeOptions[S.cursor]); }
+            else if (down & HidNpadButton_B) { S.cursor = 0; S.screen = SCREEN_MAIN; }
             break;
 
         case SCREEN_PROGRESS:
@@ -467,6 +545,7 @@ int main(int argc, char *argv[]) {
             case SCREEN_CONFIRM_UNINSTALL:
                 draw_confirm("Uninstall", "What should be removed?", sUninstallOptions, 3);
                 break;
+            case SCREEN_HOME:              draw_home(); break;
             case SCREEN_PROGRESS:          draw_progress(); break;
             case SCREEN_RESULT:            draw_result(); break;
         }
