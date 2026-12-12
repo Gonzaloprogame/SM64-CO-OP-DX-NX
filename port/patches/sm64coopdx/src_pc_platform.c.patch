@@ -1,0 +1,40 @@
+diff --git a/src/pc/platform.c b/src/pc/platform.c
+index 2eba403..c973668 100644
+--- a/src/pc/platform.c
++++ b/src/pc/platform.c
+@@ -292,6 +292,35 @@ static void sys_fatal_impl(const char *msg) {
+     exit(1);
+ }
+ 
++#elif defined(TARGET_SWITCH)
++
++#include "pc/switch/switch_platform.h"
++
++// Switch: user data lives next to the .nro, in user/ (see switch_platform.h).
++const char *sys_user_path(void) {
++    static char path[SYS_MAX_PATH] = { 0 };
++    if ('\0' != path[0]) { return path; }
++    snprintf(path, SYS_MAX_PATH, "%s/user", switch_exe_dir());
++    fs_sys_mkdir(path);
++    return path;
++}
++
++const char *sys_resource_path(void) {
++    return switch_exe_dir();
++}
++
++const char *sys_exe_path_dir(void) {
++    return switch_exe_dir();
++}
++
++const char *sys_exe_path_file(void) {
++    return switch_exe_file();
++}
++
++static void sys_fatal_impl(const char *msg) {
++    switch_fatal(msg);
++}
++
+ #else
+ 
+ #include <SDL2/SDL.h>

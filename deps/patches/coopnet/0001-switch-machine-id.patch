@@ -1,0 +1,49 @@
+diff --git a/common/socket.cpp b/common/socket.cpp
+index c97aab9..d033fe2 100755
+--- a/common/socket.cpp
++++ b/common/socket.cpp
+@@ -125,7 +125,11 @@ uint64_t SocketGetInfoBits(int aSocket) {
+ 
+ #include <sys/ioctl.h>
+ #include <net/if.h>
++#ifdef __SWITCH__
++#include <switch.h>
++#else
+ #include <ifaddrs.h>
++#endif
+ 
+ int SocketInitialize(int aAf, int aType, int aProtocol) {
+     return socket(aAf, aType, aProtocol);
+@@ -171,6 +175,25 @@ void SocketLimitBuffer(int aSocket, int64_t* amount) {
+     }
+ }
+ 
++#ifdef __SWITCH__
++// libnx has no getifaddrs(). The desktop builds hash the network adapters' MAC
++// addresses into a per-machine value; on Switch hash the console serial number
++// instead (same purpose, never sent in clear).
++uint64_t SocketGetInfoBits(int aSocket) {
++    (void)aSocket;
++    uint64_t info = SOCKET_DEFAULT_INFO;
++    if (R_SUCCEEDED(setsysInitialize())) {
++        SetSysSerialNumber serial;
++        if (R_SUCCEEDED(setsysGetSerialNumber(&serial))) {
++            for (size_t i = 0; i < sizeof(serial.number) && serial.number[i]; i++) {
++                info = (info ^ (uint8_t)serial.number[i]) * 1099511628211ULL;
++            }
++        }
++        setsysExit();
++    }
++    return SocketAddHash(info);
++}
++#else
+ uint64_t SocketGetInfoBits(int aSocket) {
+     struct ifaddrs* ifaddr = NULL;
+     struct ifaddrs* ifa = NULL;
+@@ -218,5 +241,6 @@ uint64_t SocketGetInfoBits(int aSocket) {
+     info = SocketAddHash(info);
+     return info;
+ }
++#endif // __SWITCH__
+ 
+ #endif

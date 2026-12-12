@@ -1,0 +1,101 @@
+diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
+index 0d4f9f7..cf43530 100644
+--- a/src/pc/pc_main.c
++++ b/src/pc/pc_main.c
+@@ -64,6 +64,15 @@
+ 
+ #include "pc/mumble/mumble.h"
+ 
++#ifdef TARGET_SWITCH
++#include "pc/switch/switch_platform.h"
++#include "pc/switch/switch_mod_audio.h"
++#ifdef COOPNET
++#include "libcoopnet.h"
++#endif
++#include "pc/djui/djui_popup.h"
++#endif
++
+ #if defined(_WIN32)
+ #include <windows.h>
+ #endif
+@@ -348,8 +357,18 @@ inline static void buffer_audio(void) {
+         for (u16 i=0; i < ARRAY_COUNT(sAudioBuffer); i++) {
+             sAudioBuffer[i] *= gMasterVolume;
+         }
++#ifdef TARGET_SWITCH
++        // Mod audio (miniaudio has no output device on the Switch): added after the master
++        // volume, which mod sounds already include. See src/pc/switch/switch_mod_audio.c.
++        switch_mod_audio_mix(sAudioBuffer, 2 * numAudioSamples);
++#endif
+         gAudioApi->play((u8 *)sAudioBuffer, 2 * numAudioSamples * 4);
+     }
++#ifdef TARGET_SWITCH
++    else {
++        switch_mod_audio_mix(NULL, 2 * numAudioSamples); // muted: keep mod audio in time
++    }
++#endif
+ }
+ 
+ void *audio_thread(UNUSED void *arg) {
+@@ -453,6 +472,13 @@ void game_deinit(void) {
+     controller_shutdown();
+     audio_shutdown();
+     network_shutdown(true, true, false, false);
++#if defined(TARGET_SWITCH) && defined(COOPNET)
++    // CoopNet frees its client (peer agents, libjuice's thread) on the update after a
++    // shutdown. The game is exiting: do it now, or that thread can still be running, and
++    // fault, while the process tears down (sockets closed, heap released).
++    coopnet_shutdown();
++    coopnet_update();
++#endif
+     smlua_text_utils_shutdown();
+     smlua_shutdown();
+     mods_shutdown();
+@@ -476,9 +502,11 @@ void* main_game_init(UNUSED void* dummy) {
+     enable_queued_dynos_packs();
+     sync_objects_init_system();
+ 
++#ifndef TARGET_SWITCH // updates on Switch are installed with the installer .nro
+     if (gCLIOpts.network != NT_SERVER && !gCLIOpts.skipUpdateCheck) {
+         check_for_updates();
+     }
++#endif
+ 
+     LOADING_SCREEN_MUTEX(loading_screen_set_segment_text("Loading ROM Assets"));
+     rom_assets_load();
+@@ -501,6 +529,11 @@ void* main_game_init(UNUSED void* dummy) {
+ }
+ 
+ int main(int argc, char *argv[]) {
++#ifdef TARGET_SWITCH
++    switch_platform_init(argc, argv);
++    atexit(switch_platform_exit);
++#endif
++
+     // handle terminal arguments
+     if (!parse_cli_opts(argc, argv)) { return 0; }
+ 
+@@ -577,6 +610,12 @@ int main(int argc, char *argv[]) {
+     djui_init_late();
+     djui_console_message_dequeue();
+ 
++#ifdef TARGET_SWITCH
++    if (switch_is_applet_mode()) {
++        djui_popup_create("\\#ffffa0\\Applet mode: memory is limited.\\#dcdcdc\\\nFor full memory (needed by many mods), hold R\nwhile launching any game to open the Homebrew Menu.", 3);
++    }
++#endif
++
+     show_update_popup();
+ 
+     if (can_update_game()) {
+@@ -612,6 +651,10 @@ int main(int argc, char *argv[]) {
+ 
+     // main loop
+     while (true) {
++#ifdef TARGET_SWITCH
++        // HOME menu -> close: leave cleanly so the config and saves are written.
++        if (!switch_platform_should_run()) { game_exit(); }
++#endif
+         debug_context_reset();
+         CTX_BEGIN(CTX_TOTAL);
+         gWindowApi->main_loop(produce_one_frame);

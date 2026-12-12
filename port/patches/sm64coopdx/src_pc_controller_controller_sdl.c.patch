@@ -1,0 +1,90 @@
+diff --git a/src/pc/controller/controller_sdl.c b/src/pc/controller/controller_sdl.c
+index 29f48ea..5f36b44 100644
+--- a/src/pc/controller/controller_sdl.c
++++ b/src/pc/controller/controller_sdl.c
+@@ -51,6 +51,65 @@ static u32 last_mouse = VK_INVALID;
+ static u32 last_joybutton = VK_INVALID;
+ static u32 last_gamepad = 0;
+ 
++#ifdef TARGET_SWITCH
++// Switch: Joy-Cons (attached, in the grip or single), Pro Controllers and USB pads can be
++// connected and disconnected at any time, and their order is not obvious to the player.
++// Whichever controller presses a button becomes the active one, so the player never has
++// to pick a "gamepad number" in the options.
++#define SWITCH_MAX_PADS 8
++static SDL_GameController *sSwitchPads[SWITCH_MAX_PADS] = { 0 };
++static SDL_JoystickID sSwitchPadIds[SWITCH_MAX_PADS] = { 0 };
++
++static void switch_follow_active_controller(void) {
++    // drop controllers that were disconnected
++    for (int i = 0; i < SWITCH_MAX_PADS; i++) {
++        if (sSwitchPads[i] && !SDL_GameControllerGetAttached(sSwitchPads[i])) {
++            SDL_GameControllerClose(sSwitchPads[i]);
++            sSwitchPads[i] = NULL;
++        }
++    }
++
++    int count = SDL_NumJoysticks();
++    for (int index = 0; index < count; index++) {
++        if (!SDL_IsGameController(index)) { continue; }
++        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(index);
++
++        // find or open this controller
++        SDL_GameController *pad = NULL;
++        int freeSlot = -1;
++        for (int i = 0; i < SWITCH_MAX_PADS; i++) {
++            if (sSwitchPads[i] && sSwitchPadIds[i] == id) { pad = sSwitchPads[i]; break; }
++            if (!sSwitchPads[i] && freeSlot < 0) { freeSlot = i; }
++        }
++        if (!pad) {
++            if (freeSlot < 0) { continue; }
++            pad = SDL_GameControllerOpen(index);
++            if (!pad) { continue; }
++            sSwitchPads[freeSlot] = pad;
++            sSwitchPadIds[freeSlot] = id;
++        }
++
++        if ((u32)index == configGamepadNumber) { continue; }
++        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++) {
++            if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) {
++                printf("controller: switching to #%d (%s)\n", index, SDL_GameControllerName(pad));
++                configGamepadNumber = (u32)index;
++                return;
++            }
++        }
++    }
++
++    // the active controller went away: fall back to the first one
++    if (configGamepadNumber >= (u32)count) { configGamepadNumber = 0; }
++}
++
++static void switch_close_controllers(void) {
++    for (int i = 0; i < SWITCH_MAX_PADS; i++) {
++        if (sSwitchPads[i]) { SDL_GameControllerClose(sSwitchPads[i]); sSwitchPads[i] = NULL; }
++    }
++}
++#endif
++
+ static s16 invert_s16(s16 val) {
+     if (val == -0x8000) return 0x7FFF;
+     return (s16)(-(s32)val);
+@@ -243,6 +302,9 @@ static void controller_sdl_read(OSContPad *pad) {
+     if (configDisableGamepads) { return; }
+ 
+     SDL_GameControllerUpdate();
++#ifdef TARGET_SWITCH
++    switch_follow_active_controller();
++#endif
+ 
+     if (sdl_cntrl != NULL && !SDL_GameControllerGetAttached(sdl_cntrl)) {
+         SDL_HapticClose(sdl_haptic);
+@@ -388,6 +450,9 @@ static u32 controller_sdl_rawkey(void) {
+ }
+ 
+ static void controller_sdl_shutdown(void) {
++#ifdef TARGET_SWITCH
++    switch_close_controllers();
++#endif
+     if (SDL_WasInit(SDL_INIT_GAMECONTROLLER)) {
+         if (sdl_cntrl) {
+             SDL_GameControllerClose(sdl_cntrl);

@@ -1,0 +1,15 @@
+diff --git a/src/pc/utils/misc.c b/src/pc/utils/misc.c
+index e4276ca..c57ea69 100644
+--- a/src/pc/utils/misc.c
++++ b/src/pc/utils/misc.c
+@@ -715,6 +715,10 @@ void update_game(void) {
+         CloseHandle(pi.hThread);
+     }
+     exit(0);
++#elif defined(TARGET_SWITCH)
++    // No separate updater process on Switch (no exec): updates use the installer .nro,
++    // and can_update_game() is always false because the updater is never installed.
++    (void)updateExecFilePath;
+ #else
+     fclose(stdin);
+     fclose(stdout);

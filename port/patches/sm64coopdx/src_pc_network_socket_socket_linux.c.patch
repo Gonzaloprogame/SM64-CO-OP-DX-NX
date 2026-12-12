@@ -1,0 +1,39 @@
+diff --git a/src/pc/network/socket/socket_linux.c b/src/pc/network/socket/socket_linux.c
+index a1903b0..580183d 100644
+--- a/src/pc/network/socket/socket_linux.c
++++ b/src/pc/network/socket/socket_linux.c
+@@ -1,11 +1,19 @@
+ #ifndef WINSOCK
++#ifdef TARGET_SWITCH
++#define DEBUGLOG_ERRORS_ALWAYS // see pc/debuglog.h
++#endif
+ #include "socket_linux.h"
+ #include "../network.h"
+ #include "pc/debuglog.h"
+ 
+ SOCKET socket_initialize(void) {
+     // initialize socket
++#ifdef TARGET_SWITCH
++    // IPv4 only on the Switch (see socket.c).
++    SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++#else
+     SOCKET sock = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
++#endif
+     if (sock == INVALID_SOCKET) {
+         LOG_ERROR("socket failed with error %d", SOCKET_LAST_ERROR);
+         return INVALID_SOCKET;
+@@ -18,12 +26,14 @@ SOCKET socket_initialize(void) {
+         return INVALID_SOCKET;
+     }
+ 
++#ifndef TARGET_SWITCH
+     // Set socket to dual-stack
+     int v6only = 0;
+     if (setsockopt(sock, IPPROTO_IPV6, IPV6_V6ONLY, (void *)&v6only, sizeof(v6only)) < 0) {
+         LOG_ERROR("setsockopt(IPV6_V6ONLY) failed.");
+         return INVALID_SOCKET;
+     };
++#endif
+ 
+     LOG_INFO("socket initialized.");
+ 

@@ -1,0 +1,35 @@
+diff --git a/src/pc/loading.c b/src/pc/loading.c
+index abefd82..08b1c9b 100644
+--- a/src/pc/loading.c
++++ b/src/pc/loading.c
+@@ -1,4 +1,7 @@
+ #include "loading.h"
++#ifdef TARGET_SWITCH
++#include "pc/switch/switch_platform.h"
++#endif
+ 
+ #include <assert.h>
+ 
+@@ -187,9 +190,22 @@ void render_loading_screen(void) {
+ void render_rom_setup_screen(void) {
+     if (!sLoading) { init_loading_screen(); }
+ 
++#ifdef TARGET_SWITCH
++    // No drag & drop on Switch: point the player to the installer instead.
++    loading_screen_set_segment_text("No ROM found.\n"
++        "Open the sm64coopdx installer from the Homebrew Menu, or copy your\n"
++        "Super Mario 64 (USA) .z64 ROM to /switch/sm64coopdx/user/ and restart.\n"
++        "Press HOME to exit.");
++
++    while (!gRomIsValid) {
++        if (!switch_platform_should_run()) { exit(0); }
++        gWindowApi->main_loop(loading_screen_produce_one_frame);
++    }
++#else
+     loading_screen_set_segment_text("No rom detected, drag & drop Super Mario 64 (U) [!].z64 on to this screen");
+ 
+     while (!gRomIsValid) {
+         gWindowApi->main_loop(loading_screen_produce_one_frame);
+     }
++#endif
+ }

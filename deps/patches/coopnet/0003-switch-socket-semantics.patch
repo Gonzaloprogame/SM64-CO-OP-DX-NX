@@ -1,0 +1,69 @@
+diff --git a/common/client.cpp b/common/client.cpp
+index 6f375b4..1d2893f 100644
+--- a/common/client.cpp
++++ b/common/client.cpp
+@@ -41,6 +41,11 @@ bool Client::Begin(std::string aHost, uint32_t aPort, std::string aName, uint64_
+     int rc = connect(mConnection->mSocket, (struct sockaddr*) &mConnection->mAddress, sizeof(struct sockaddr_in));
+     if (rc < 0) {
+         rc = errno;
++#ifdef __SWITCH__
++        // A non-blocking connect() in progress can also come back as EAGAIN/EWOULDBLOCK or
++        // EALREADY from the console's socket service (and emulators): same meaning here.
++        if (rc == EAGAIN || rc == EWOULDBLOCK || rc == EALREADY) { rc = EINPROGRESS; }
++#endif
+         if (rc == EINPROGRESS || rc == 0) {
+             // Setup the timeout duration
+             struct timeval timeout;
+@@ -63,6 +68,16 @@ bool Client::Begin(std::string aHost, uint32_t aPort, std::string aName, uint64_
+                 SocketClose(mConnection->mSocket);
+                 return false;
+             }
++#ifdef __SWITCH__
++            // writable also means "connect failed": report the real outcome
++            int soError = 0;
++            socklen_t soLen = sizeof(soError);
++            if (getsockopt(mConnection->mSocket, SOL_SOCKET, SO_ERROR, &soError, &soLen) == 0 && soError != 0) {
++                LOG_ERROR("Connect failed: %d", soError);
++                SocketClose(mConnection->mSocket);
++                return false;
++            }
++#endif
+         } else {
+             // Other error occurred during connect
+             LOG_ERROR("Connect failed: %u", rc);
+diff --git a/common/connection.cpp b/common/connection.cpp
+index 4259292..ad2eea7 100644
+--- a/common/connection.cpp
++++ b/common/connection.cpp
+@@ -102,8 +102,15 @@ void Connection::Receive() {
+         return;
+     }
+ 
++#ifndef __SWITCH__
+     // limit the buffer to the available amount
+     SocketLimitBuffer(mSocket, &remaining);
++#else
++    // Switch: no FIONREAD limit. The console's stack is BSD-derived and, like macOS (see
++    // below), may answer the zero-length recv() this limit produces when nothing is pending
++    // with 0, which reads as "connection closed". A plain non-blocking recv() already returns
++    // only what is available, -1/EAGAIN when nothing is, and 0 only on a real close.
++#endif
+ 
+ #ifdef OSX_BUILD
+     // OSX seems to return errno 0, size 0 on recv() when there is nothing to receive.
+diff --git a/common/socket.hpp b/common/socket.hpp
+index 9898e37..bbe892c 100644
+--- a/common/socket.hpp
++++ b/common/socket.hpp
+@@ -34,6 +34,11 @@
+ 
+ #endif
+ 
++#ifdef __SWITCH__
++// Horizon has no signals (no SIGPIPE to suppress); don't pass a flag the console's socket
++// service may reject.
++#undef MSG_NOSIGNAL
++#endif
+ #ifndef MSG_NOSIGNAL
+ #define MSG_NOSIGNAL 0
+ #endif

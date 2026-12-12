@@ -1,0 +1,442 @@
+diff --git a/src/addr.c b/src/addr.c
+index d87727b..4a82eef 100644
+--- a/src/addr.c
++++ b/src/addr.c
+@@ -10,6 +10,7 @@
+ #include "log.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ socklen_t addr_get_len(const struct sockaddr *sa) {
+@@ -250,8 +251,39 @@ unsigned long addr_hash(const struct sockaddr *sa, bool with_port) {
+ 	return hash;
+ }
+ 
++#ifdef __SWITCH__
++int addr_switch_numeric_inet(const char *hostname, const char *service, addr_record_t *record) {
++	struct sockaddr_in sin;
++	memset(&sin, 0, sizeof(sin));
++	if (!hostname || inet_pton(AF_INET, hostname, &sin.sin_addr) != 1)
++		return -1;
++	unsigned long port = 0;
++	if (service && *service) {
++		char *end = NULL;
++		port = strtoul(service, &end, 10);
++		if (!end || *end != '\0' || port > 65535)
++			return -1;
++	}
++	sin.sin_family = AF_INET;
++	sin.sin_port = htons((uint16_t)port);
++	memset(record, 0, sizeof(*record));
++	memcpy(&record->addr, &sin, sizeof(sin));
++	record->len = (socklen_t)sizeof(sin);
++	return 0;
++}
++#endif
++
+ int addr_resolve(const char *hostname, const char *service, addr_record_t *records, size_t count) {
+ 	addr_record_t *end = records + count;
++#ifdef __SWITCH__
++	// numeric IPv4 needs no resolver round trip (emulators even fail it with a reverse lookup)
++	addr_record_t numeric;
++	if (addr_switch_numeric_inet(hostname, service, &numeric) == 0) {
++		if (count > 0)
++			*records = numeric;
++		return 1;
++	}
++#endif
+ 
+ 	struct addrinfo hints;
+ 	memset(&hints, 0, sizeof(hints));
+@@ -284,6 +316,11 @@ int addr_resolve(const char *hostname, const char *service, addr_record_t *recor
+ }
+ 
+ bool addr_is_numeric_hostname(const char *hostname) {
++#ifdef __SWITCH__
++	addr_record_t numeric;
++	if (addr_switch_numeric_inet(hostname, NULL, &numeric) == 0)
++		return true;
++#endif
+ 	struct addrinfo hints;
+ 	memset(&hints, 0, sizeof(hints));
+ 	hints.ai_family = AF_UNSPEC;
+@@ -310,3 +347,23 @@ int addr_record_to_string(const addr_record_t *record, char *buffer, size_t size
+ unsigned long addr_record_hash(const addr_record_t *record, bool with_port) {
+ 	return addr_hash((const struct sockaddr *)&record->addr, with_port);
+ }
++
++#ifdef __SWITCH__
++#undef getnameinfo
++int juice_switch_getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
++                             socklen_t hostlen, char *serv, socklen_t servlen, int flags) {
++	if ((flags & NI_NUMERICHOST) && (!serv || (flags & NI_NUMERICSERV)) &&
++	    sa->sa_family == AF_INET && salen >= (socklen_t)sizeof(struct sockaddr_in)) {
++		const struct sockaddr_in *sin = (const struct sockaddr_in *)sa;
++		if (host && hostlen > 0 && !inet_ntop(AF_INET, &sin->sin_addr, host, hostlen))
++			return EAI_FAIL;
++		if (serv && servlen > 0) {
++			int len = snprintf(serv, servlen, "%u", (unsigned int)ntohs(sin->sin_port));
++			if (len < 0 || len >= (int)servlen)
++				return EAI_FAIL;
++		}
++		return 0;
++	}
++	return getnameinfo(sa, salen, host, hostlen, serv, servlen, flags);
++}
++#endif
+diff --git a/src/addr.h b/src/addr.h
+index d4bdb74..9ee3359 100644
+--- a/src/addr.h
++++ b/src/addr.h
+@@ -35,6 +35,11 @@ typedef struct addr_record {
+ 	socklen_t len;
+ } addr_record_t;
+ 
++#ifdef __SWITCH__
++// Fills record from a numeric IPv4 host and numeric (or NULL) service without the resolver
++// service; returns 0 on success, -1 if host/service are not numeric IPv4/port.
++int addr_switch_numeric_inet(const char *hostname, const char *service, addr_record_t *record);
++#endif
+ int addr_resolve(const char *hostname, const char *service, addr_record_t *records, size_t count);
+ bool addr_is_numeric_hostname(const char *hostname);
+ 
+diff --git a/src/conn_poll.c b/src/conn_poll.c
+index a8462c0..d75b286 100644
+--- a/src/conn_poll.c
++++ b/src/conn_poll.c
+@@ -16,11 +16,17 @@
+ #include <assert.h>
+ #include <string.h>
+ 
++// libnx (Nintendo Switch) has no pipe(): wake the poll thread through a loopback UDP
++// socket, like on Windows.
++#if defined(_WIN32) || defined(__SWITCH__)
++#define JUICE_POLL_INTERRUPT_SOCKET
++#endif
++
+ #define BUFFER_SIZE 4096
+ 
+ typedef struct registry_impl {
+ 	thread_t thread;
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	socket_t interrupt_sock;
+ #else
+ 	int interrupt_pipe_out;
+@@ -64,10 +70,14 @@ int conn_poll_registry_init(conn_registry_t *registry, udp_socket_config_t *conf
+ 		return -1;
+ 	}
+ 
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	udp_socket_config_t interrupt_config;
+ 	memset(&interrupt_config, 0, sizeof(interrupt_config));
++#ifdef __SWITCH__
++	interrupt_config.bind_address = "127.0.0.1";
++#else
+ 	interrupt_config.bind_address = "localhost";
++#endif
+ 	registry_impl->interrupt_sock = udp_create_socket(&interrupt_config);
+ 	if (registry_impl->interrupt_sock == INVALID_SOCKET) {
+ 		JLOG_FATAL("Dummy socket creation failed");
+@@ -100,7 +110,7 @@ int conn_poll_registry_init(conn_registry_t *registry, udp_socket_config_t *conf
+ 	return 0;
+ 
+ error:
+-#ifndef _WIN32
++#ifndef JUICE_POLL_INTERRUPT_SOCKET
+ 	close(registry_impl->interrupt_pipe_out);
+ 	close(registry_impl->interrupt_pipe_in);
+ #endif
+@@ -115,7 +125,7 @@ void conn_poll_registry_cleanup(conn_registry_t *registry) {
+ 	JLOG_VERBOSE("Waiting for connections thread");
+ 	thread_join(registry_impl->thread, NULL);
+ 
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	closesocket(registry_impl->interrupt_sock);
+ #else
+ 	close(registry_impl->interrupt_pipe_out);
+@@ -144,7 +154,7 @@ int conn_poll_prepare(conn_registry_t *registry, pfds_record_t *pfds, timestamp_
+ 	registry_impl_t *registry_impl = registry->impl;
+ 	struct pollfd *interrupt_pfd = pfds->pfds;
+ 	assert(interrupt_pfd);
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 	interrupt_pfd->fd = registry_impl->interrupt_sock;
+ #else
+ 	interrupt_pfd->fd = registry_impl->interrupt_pipe_in;
+@@ -210,7 +220,7 @@ int conn_poll_recv(socket_t sock, char *buffer, size_t size, addr_record_t *src)
+ int conn_poll_process(conn_registry_t *registry, pfds_record_t *pfds) {
+ 	struct pollfd *interrupt_pfd = pfds->pfds;
+ 	if (interrupt_pfd->revents & POLLIN) {
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
+ 		char dummy;
+ 		addr_record_t src;
+ 		while (udp_recvfrom(interrupt_pfd->fd, &dummy, 1, &src) >= 0) {
+@@ -285,6 +295,36 @@ int conn_poll_process(conn_registry_t *registry, pfds_record_t *pfds) {
+ 	return 0;
+ }
+ 
++#ifdef __SWITCH__
++// Poll only the valid sockets: unused registry slots hold INVALID_SOCKET, which POSIX poll()
++// ignores but the console's socket layer (and emulators) may reject with EBADF, which used to
++// end the connections thread and with it every peer connection.
++static int switch_poll(struct pollfd *pfds, nfds_t size, int timeout) {
++	struct pollfd stackbuf[16];
++	struct pollfd *valid = size <= 16 ? stackbuf : malloc(sizeof(struct pollfd) * size);
++	if (!valid) {
++		errno = ENOMEM;
++		return -1;
++	}
++	nfds_t n = 0;
++	for (nfds_t i = 0; i < size; ++i) {
++		pfds[i].revents = 0;
++		if (pfds[i].fd != INVALID_SOCKET)
++			valid[n++] = pfds[i];
++	}
++	int ret = poll(valid, n, timeout);
++	if (ret >= 0) {
++		nfds_t j = 0;
++		for (nfds_t i = 0; i < size; ++i)
++			if (pfds[i].fd != INVALID_SOCKET)
++				pfds[i].revents = valid[j++].revents;
++	}
++	if (valid != stackbuf)
++		free(valid);
++	return ret;
++}
++#endif
++
+ int conn_poll_run(conn_registry_t *registry) {
+ 	pfds_record_t pfds;
+ 	pfds.pfds = NULL;
+@@ -295,14 +335,29 @@ int conn_poll_run(conn_registry_t *registry) {
+ 		timediff_t timediff = next_timestamp - current_timestamp();
+ 		if (timediff < 0)
+ 			timediff = 0;
++#ifdef __SWITCH__
++		// Never sleep long in poll(): if the wake-up datagram is lost, or the socket service
++		// handles one call at a time (emulators), a long poll would stall every other thread's
++		// socket calls and the agent's own work for up to a minute. 100 wake-ups per second
++		// cost nothing measurable.
++		if (timediff > 10)
++			timediff = 10;
++#endif
+ 
+ 		JLOG_VERBOSE("Entering poll on %d sockets for %d ms", count, (int)timediff);
++#ifdef __SWITCH__
++		int ret = switch_poll(pfds.pfds, pfds.size, (int)timediff);
++#else
+ 		int ret = poll(pfds.pfds, pfds.size, (int)timediff);
++#endif
+ 		JLOG_VERBOSE("Leaving poll");
+ 		if (ret < 0) {
+ #ifdef _WIN32
+ 			if (sockerrno == WSAENOTSOCK)
+ 				continue; // prepare again as the fd has been removed
++#elif defined(__SWITCH__)
++			if (sockerrno == EBADF)
++				continue; // prepare again as the fd has been removed (as on Windows)
+ #endif
+ 			if (sockerrno == SEINTR || sockerrno == SEAGAIN) {
+ 				JLOG_VERBOSE("poll interrupted");
+@@ -378,8 +433,13 @@ int conn_poll_interrupt(juice_agent_t *agent) {
+ 	JLOG_VERBOSE("Interrupting connections thread");
+ 
+ 	char dummy = 0;
+-#ifdef _WIN32
++#ifdef JUICE_POLL_INTERRUPT_SOCKET
++#ifdef __SWITCH__
++	// a one-byte datagram: a zero-length one may not be delivered (or wake poll) there
++	if (udp_sendto_self(registry_impl->interrupt_sock, &dummy, 1) < 0) {
++#else
+ 	if (udp_sendto_self(registry_impl->interrupt_sock, &dummy, 0) < 0) {
++#endif
+ 		if (sockerrno != SEAGAIN && sockerrno != SEWOULDBLOCK) {
+ 			JLOG_WARN("Failed to interrupt poll by triggering socket, errno=%d", sockerrno);
+ 		}
+diff --git a/src/ice.c b/src/ice.c
+index 0950937..758e7a2 100644
+--- a/src/ice.c
++++ b/src/ice.c
+@@ -178,6 +178,12 @@ int ice_create_local_candidate(ice_candidate_type_t type, int component, int ind
+ }
+ 
+ int ice_resolve_candidate(ice_candidate_t *candidate, ice_resolve_mode_t mode) {
++#ifdef __SWITCH__
++	// Candidates are normally numeric IPv4: convert them without the resolver service, which
++	// emulators even fail with a reverse lookup (the candidate then had no address at all).
++	if (addr_switch_numeric_inet(candidate->hostname, candidate->service, &candidate->resolved) == 0)
++		return 0;
++#endif
+ 	struct addrinfo hints;
+ 	memset(&hints, 0, sizeof(hints));
+ 	hints.ai_family = AF_UNSPEC;
+diff --git a/src/picohash.h b/src/picohash.h
+index ff2e830..2aeb9b0 100644
+--- a/src/picohash.h
++++ b/src/picohash.h
+@@ -19,6 +19,8 @@
+ 
+ #ifdef _WIN32
+ /* assume Windows is little endian */
++#elif defined __SWITCH__
++/* Nintendo Switch (AArch64) is little endian; newlib has no <endian.h> */
+ #elif defined __BIG_ENDIAN__
+ #define _PICOHASH_BIG_ENDIAN
+ #elif defined __LITTLE_ENDIAN__
+diff --git a/src/socket.h b/src/socket.h
+index 93899f5..6394195 100644
+--- a/src/socket.h
++++ b/src/socket.h
+@@ -81,8 +81,13 @@ typedef ULONG nfds_t;
+ #define NO_PMTUDISC
+ #endif
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__)
+ #define NO_IFADDRS
++#elif defined(__SWITCH__)
++// libnx has neither getifaddrs() nor SIOCGIFCONF: the console has a single
++// network interface whose IPv4 address gethostid() returns (see udp.c).
++#define NO_IFADDRS
++#define JUICE_SWITCH_HOSTID
+ #else
+ #include <ifaddrs.h>
+ #endif
+@@ -91,6 +96,14 @@ typedef int socket_t;
+ typedef int ctl_t;
+ typedef int sockopt_t;
+ #define sockerrno errno
++
++#ifdef __SWITCH__
++// Numeric address formatting without a round trip to Nintendo's resolver service (sfdnsres),
++// which is also missing from emulators; implemented in addr.c.
++int juice_switch_getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
++                             socklen_t hostlen, char *serv, socklen_t servlen, int flags);
++#define getnameinfo juice_switch_getnameinfo
++#endif
+ #define INVALID_SOCKET -1
+ #define ioctlsocket ioctl
+ #define closesocket close
+diff --git a/src/udp.c b/src/udp.c
+index 993ec0f..4b55049 100644
+--- a/src/udp.c
++++ b/src/udp.c
+@@ -83,11 +83,20 @@ static socket_t create_socket_for_addrinfo(const udp_socket_config_t *config,
+ 	setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (const char *)&buffer_size, sizeof(buffer_size));
+ 	setsockopt(sock, SOL_SOCKET, SO_SNDBUF, (const char *)&buffer_size, sizeof(buffer_size));
+ 
++#ifdef __SWITCH__
++	// libnx implements non-blocking sockets through fcntl(O_NONBLOCK), not ioctl(FIONBIO).
++	int flags = fcntl(sock, F_GETFL, 0);
++	if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) < 0) {
++		JLOG_ERROR("Setting non-blocking mode on UDP socket failed, errno=%d", sockerrno);
++		goto error;
++	}
++#else
+ 	ctl_t nbio = 1;
+ 	if (ioctlsocket(sock, FIONBIO, &nbio)) {
+ 		JLOG_ERROR("Setting non-blocking mode on UDP socket failed, errno=%d", sockerrno);
+ 		goto error;
+ 	}
++#endif
+ 
+ 	// Bind it
+ 	if (config->port_begin == 0 && config->port_end == 0) {
+@@ -143,6 +152,30 @@ error:
+ }
+ 
+ socket_t udp_create_socket(const udp_socket_config_t *config) {
++#ifdef __SWITCH__
++	// The Switch network service is IPv4-only, and resolving the bind address goes through
++	// Nintendo's resolver service: build "any" (NULL) or a numeric IPv4 address directly.
++	struct in_addr bind_in;
++	bind_in.s_addr = htonl(INADDR_ANY);
++	if (!config->bind_address || inet_pton(AF_INET, config->bind_address, &bind_in) == 1) {
++		struct sockaddr_in any;
++		memset(&any, 0, sizeof(any));
++		any.sin_family = AF_INET;
++		any.sin_addr = bind_in;
++		struct addrinfo ai;
++		memset(&ai, 0, sizeof(ai));
++		ai.ai_family = AF_INET;
++		ai.ai_socktype = SOCK_DGRAM;
++		ai.ai_protocol = IPPROTO_UDP;
++		ai.ai_addr = (struct sockaddr *)&any;
++		ai.ai_addrlen = sizeof(any);
++		JLOG_DEBUG("Opening UDP socket for IPv4 family");
++		socket_t sock = create_socket_for_addrinfo(config, &ai);
++		if (sock == INVALID_SOCKET)
++			JLOG_ERROR("UDP socket opening failed");
++		return sock;
++	}
++#endif
+ 	// Obtain local Address
+ 	struct addrinfo *ai_list = NULL;
+ 	struct addrinfo hints;
+@@ -182,6 +215,18 @@ int udp_recvfrom(socket_t sock, char *buffer, size_t size, addr_record_t *src) {
+ 		int len =
+ 		    recvfrom(sock, buffer, (socklen_t)size, 0, (struct sockaddr *)&src->addr, &src->len);
+ 		if (len >= 0) {
++#ifdef __SWITCH__
++			// IPv4-only sockets: the source is a sockaddr_in. Some socket-service
++			// implementations (emulators) fill it in but report a length of 0, which left
++			// peer-reflexive candidates without an address.
++			if (src->addr.ss_family == AF_INET) {
++				src->len = (socklen_t)sizeof(struct sockaddr_in);
++			} else {
++				JLOG_WARN("Ignoring datagram with an unknown source address family %d",
++				          (int)src->addr.ss_family);
++				continue;
++			}
++#endif
+ 			addr_unmap_inet6_v4mapped((struct sockaddr *)&src->addr, &src->len);
+ 
+ 		} else if (sockerrno == SECONNRESET || sockerrno == SENETRESET ||
+@@ -201,7 +246,15 @@ int udp_recvfrom(socket_t sock, char *buffer, size_t size, addr_record_t *src) {
+ }
+ 
+ int udp_sendto(socket_t sock, const char *data, size_t size, const addr_record_t *dst) {
+-#ifndef __linux__
++#ifdef __SWITCH__
++	// IPv4-only sockets: no IPv4-mapping step, so no getsockname() round trip per datagram.
++	// Never pass an empty destination to the socket service (an unresolved candidate).
++	if (dst->len == 0) {
++		errno = EINVAL;
++		return -1;
++	}
++	return sendto(sock, data, (socklen_t)size, 0, (const struct sockaddr *)&dst->addr, dst->len);
++#elif !defined(__linux__)
+ 	addr_record_t tmp = *dst;
+ 	addr_record_t name;
+ 	name.len = sizeof(name.addr);
+@@ -546,6 +599,24 @@ int udp_get_addrs(socket_t sock, addr_record_t *records, size_t count) {
+ 
+ 	freeifaddrs(ifas);
+ 
++#elif defined(JUICE_SWITCH_HOSTID)
++	(void)sock;
++	struct sockaddr_in sin;
++	memset(&sin, 0, sizeof(sin));
++	sin.sin_family = AF_INET;
++	sin.sin_addr.s_addr = (in_addr_t)gethostid(); // already in network byte order
++	struct sockaddr *sa = (struct sockaddr *)&sin;
++	socklen_t len;
++	if (sin.sin_addr.s_addr != 0 && !addr_is_local(sa) && (len = addr_get_len(sa)) > 0) {
++		++ret;
++		if (current != end) {
++			memcpy(&current->addr, sa, len);
++			current->len = len;
++			addr_set_port((struct sockaddr *)&current->addr, port);
++			++current;
++		}
++	}
++
+ #else // NO_IFADDRS defined
+ 	char buf[4096];
+ 	struct ifconf ifc;

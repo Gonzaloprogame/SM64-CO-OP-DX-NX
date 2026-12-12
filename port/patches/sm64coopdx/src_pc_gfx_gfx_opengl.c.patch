@@ -1,0 +1,292 @@
+diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
+index ff35d03..3be29a3 100644
+--- a/src/pc/gfx/gfx_opengl.c
++++ b/src/pc/gfx/gfx_opengl.c
+@@ -31,6 +31,10 @@
+ #include "gfx_cc.h"
+ #include "gfx_rendering_api.h"
+ #include "gfx_pc.h"
++#ifdef TARGET_SWITCH
++#include "gfx_window_manager_api.h"
++#include "../pc_main.h"
++#endif
+ 
+ #define TEX_CACHE_STEP 512
+ 
+@@ -71,6 +75,151 @@ static int opengl_curtex = 0;
+ 
+ static uint32_t frame_count;
+ 
++#ifdef TARGET_SWITCH
++// Anti-aliasing (MSAA) on the Switch.
++// The Switch EGL (Mesa) only has single-sample window configs, so asking for a multisample
++// window makes window creation fail ("Could not create GLES window surface"). Instead, when
++// anti-aliasing is on, the frame is drawn into a multisample framebuffer object and resolved
++// into the window at the end of the frame. This needs OpenGL ES 3.0 entry points; Mesa
++// gives an ES 3.x context for the ES 2.0 request, and they are looked up at run time.
++#ifndef GL_READ_FRAMEBUFFER
++#define GL_READ_FRAMEBUFFER 0x8CA8
++#endif
++#ifndef GL_DRAW_FRAMEBUFFER
++#define GL_DRAW_FRAMEBUFFER 0x8CA9
++#endif
++#ifndef GL_MAX_SAMPLES
++#define GL_MAX_SAMPLES 0x8D57
++#endif
++#ifndef GL_RGBA8
++#define GL_RGBA8 0x8058
++#endif
++#ifndef GL_DEPTH_COMPONENT24
++#define GL_DEPTH_COMPONENT24 0x81A6
++#endif
++typedef void (GL_APIENTRY *SwitchBlitFramebufferFn)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
++typedef void (GL_APIENTRY *SwitchRenderbufferStorageMultisampleFn)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
++typedef void (GL_APIENTRY *SwitchInvalidateFramebufferFn)(GLenum, GLsizei, const GLenum *);
++static SwitchBlitFramebufferFn sSwitchBlitFramebuffer;
++static SwitchRenderbufferStorageMultisampleFn sSwitchRenderbufferStorageMultisample;
++static SwitchInvalidateFramebufferFn sSwitchInvalidateFramebuffer;
++static int sMsaaMax;           // highest sample count usable, 0 = no anti-aliasing possible
++static int sMsaaSamples;       // sample count in use, 0 = draw straight into the window
++static bool sMsaaBound;        // this frame is being drawn into the MSAA framebuffer
++static GLuint sMsaaFbo, sMsaaColor, sMsaaDepth;
++static int sMsaaWidth, sMsaaHeight;
++
++int gfx_opengl_switch_max_msaa(void) {
++    return sMsaaMax;
++}
++
++static void switch_msaa_destroy(void) {
++    if (sMsaaFbo) { glDeleteFramebuffers(1, &sMsaaFbo); sMsaaFbo = 0; }
++    if (sMsaaColor) { glDeleteRenderbuffers(1, &sMsaaColor); sMsaaColor = 0; }
++    if (sMsaaDepth) { glDeleteRenderbuffers(1, &sMsaaDepth); sMsaaDepth = 0; }
++    sMsaaWidth = sMsaaHeight = 0;
++}
++
++static void switch_msaa_init(int vmajor, bool is_es) {
++    sMsaaMax = 0;
++    sMsaaSamples = 0;
++    if (is_es && vmajor >= 3) {
++        sSwitchBlitFramebuffer = (SwitchBlitFramebufferFn)SDL_GL_GetProcAddress("glBlitFramebuffer");
++        sSwitchRenderbufferStorageMultisample = (SwitchRenderbufferStorageMultisampleFn)SDL_GL_GetProcAddress("glRenderbufferStorageMultisample");
++        sSwitchInvalidateFramebuffer = (SwitchInvalidateFramebufferFn)SDL_GL_GetProcAddress("glInvalidateFramebuffer");
++        if (sSwitchBlitFramebuffer && sSwitchRenderbufferStorageMultisample) {
++            GLint maxSamples = 0;
++            glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
++            while (glGetError() != GL_NO_ERROR) {}
++            // At most 4x: the driver reports 8x, but an 8x resolve came out wrong in testing
++            // (Ryujinx; hardware unverified) and at 1080p 8x needs ~130 MB and far more
++            // memory bandwidth than the Tegra X1 can spare. Settings above 4x use 4x.
++            if (maxSamples > 4) { maxSamples = 4; }
++            if (maxSamples >= 2) { sMsaaMax = maxSamples; }
++        }
++    }
++
++    // configWindow.msaa is read once, like on the other platforms (the menu says a restart is needed)
++    int want = (configWindow.msaa < (unsigned int)sMsaaMax) ? (int)configWindow.msaa : sMsaaMax;
++    for (int samples = 4; samples >= 2; samples /= 2) {
++        if (want >= samples) { sMsaaSamples = samples; break; }
++    }
++    printf("gfx: %s | %s | anti-aliasing: max %dx, setting %ux, using %dx\n",
++           (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER),
++           sMsaaMax, configWindow.msaa, sMsaaSamples);
++}
++
++static bool switch_msaa_create(int width, int height) {
++    switch_msaa_destroy();
++    while (glGetError() != GL_NO_ERROR) {}
++
++    glGenRenderbuffers(1, &sMsaaColor);
++    glBindRenderbuffer(GL_RENDERBUFFER, sMsaaColor);
++    sSwitchRenderbufferStorageMultisample(GL_RENDERBUFFER, sMsaaSamples, GL_RGBA8, width, height);
++    glGenRenderbuffers(1, &sMsaaDepth);
++    glBindRenderbuffer(GL_RENDERBUFFER, sMsaaDepth);
++    sSwitchRenderbufferStorageMultisample(GL_RENDERBUFFER, sMsaaSamples, GL_DEPTH_COMPONENT24, width, height);
++    glBindRenderbuffer(GL_RENDERBUFFER, 0);
++
++    glGenFramebuffers(1, &sMsaaFbo);
++    glBindFramebuffer(GL_FRAMEBUFFER, sMsaaFbo);
++    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sMsaaColor);
++    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sMsaaDepth);
++    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
++    GLenum error = glGetError();
++    if (status != GL_FRAMEBUFFER_COMPLETE || error != GL_NO_ERROR) {
++        // e.g. out of memory: carry on without anti-aliasing instead of failing
++        printf("gfx: %dx anti-aliasing framebuffer %dx%d failed (status 0x%x, error 0x%x), anti-aliasing off\n",
++               sMsaaSamples, width, height, status, error);
++        glBindFramebuffer(GL_FRAMEBUFFER, 0);
++        switch_msaa_destroy();
++        return false;
++    }
++    sMsaaWidth = width;
++    sMsaaHeight = height;
++    printf("gfx: anti-aliasing %dx, framebuffer %dx%d\n", sMsaaSamples, width, height);
++    return true;
++}
++
++// Called at the start of each frame: draw into the MSAA framebuffer when anti-aliasing is on.
++static void switch_msaa_begin_frame(void) {
++    sMsaaBound = false;
++    if (sMsaaSamples == 0) { return; }
++
++    // same size the renderer uses for its viewport (gfx_pc.c): the window size
++    uint32_t w = 0, h = 0;
++    gWindowApi->get_dimensions(&w, &h);
++    int width = (int)w, height = (int)h;
++    if (width <= 0 || height <= 0) { glBindFramebuffer(GL_FRAMEBUFFER, 0); return; }
++
++    // (re)create on first use and when the window size changes (dock / undock)
++    if (sMsaaFbo == 0 || width != sMsaaWidth || height != sMsaaHeight) {
++        if (!switch_msaa_create(width, height)) { sMsaaSamples = 0; return; }
++    }
++    glBindFramebuffer(GL_FRAMEBUFFER, sMsaaFbo);
++    sMsaaBound = true;
++}
++
++// Called at the end of each frame, before the buffer swap: resolve into the window.
++static void switch_msaa_end_frame(void) {
++    if (!sMsaaBound) { return; }
++    sMsaaBound = false;
++
++    glDisable(GL_SCISSOR_TEST); // the blit is clipped by the scissor box
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, sMsaaFbo);
++    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
++    sSwitchBlitFramebuffer(0, 0, sMsaaWidth, sMsaaHeight, 0, 0, sMsaaWidth, sMsaaHeight,
++                           GL_COLOR_BUFFER_BIT, GL_NEAREST);
++    if (sSwitchInvalidateFramebuffer) {
++        // the multisample contents are not needed any more: saves memory bandwidth
++        const GLenum attachments[2] = { GL_COLOR_ATTACHMENT0, GL_DEPTH_ATTACHMENT };
++        sSwitchInvalidateFramebuffer(GL_READ_FRAMEBUFFER, 2, attachments);
++    }
++    glBindFramebuffer(GL_FRAMEBUFFER, 0);
++    glEnable(GL_SCISSOR_TEST);
++}
++#endif
++
+ static bool gfx_opengl_z_is_from_0_to_1(void) {
+     return false;
+ }
+@@ -356,8 +505,14 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+         append_line(fs_buf, &fs_len, "    vec4 c2 = TEX_OFFSET(vec2(offset.x, offset.y - sign(offset.y)));");
+         append_line(fs_buf, &fs_len, "    return c0 + abs(offset.x)*(c1-c0) + abs(offset.y)*(c2-c0);");
+         append_line(fs_buf, &fs_len, "}");
++#ifdef TARGET_SWITCH
++        // GLSL ES 1.00 reserves the word "filter".
++        append_line(fs_buf, &fs_len, "vec4 sampleTex(in sampler2D tex, in vec2 uv, in vec2 texSize, in bool dofilter, in int filterMode) {");
++        append_line(fs_buf, &fs_len, "    if (dofilter && filterMode == 2)");
++#else
+         append_line(fs_buf, &fs_len, "vec4 sampleTex(in sampler2D tex, in vec2 uv, in vec2 texSize, in bool dofilter, in int filter) {");
+         append_line(fs_buf, &fs_len, "    if (dofilter && filter == 2)");
++#endif
+         append_line(fs_buf, &fs_len, "        return filter3point(tex, uv, texSize);");
+         append_line(fs_buf, &fs_len, "    else");
+         append_line(fs_buf, &fs_len, "        return texture2D(tex, uv);");
+@@ -506,7 +661,12 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+ 
+         // exposure
+         append_line(fs_buf, &fs_len, "if (uShaderFlags[4] == 1) {");
++#ifdef TARGET_SWITCH
++        // GLSL ES 1.00 has no implicit int -> float conversion.
++        append_line(fs_buf, &fs_len, "texel.rgb = texel.rgb + (uShaderFlagValues[4] - 2.0) * texel.rgb + texel.rgb;");
++#else
+         append_line(fs_buf, &fs_len, "texel.rgb = texel.rgb + (uShaderFlagValues[4] - 2) * texel.rgb + texel.rgb;");
++#endif
+         append_line(fs_buf, &fs_len, "}");
+ 
+         // dithering
+@@ -516,8 +676,14 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+ 
+         // posterization
+         append_line(fs_buf, &fs_len, "if (uShaderFlags[6] == 1) {");
++#ifdef TARGET_SWITCH
++        // Same value as int(max(1.0, v)), kept as a float: GLSL ES 1.00 cannot multiply vec3 by int.
++        append_line(fs_buf, &fs_len, "float levels = floor(max(1.0, uShaderFlagValues[6]));");
++        append_line(fs_buf, &fs_len, "texel.rgb = floor(texel.rgb * levels) / levels;");
++#else
+         append_line(fs_buf, &fs_len, "int levels = int(max(1.0, uShaderFlagValues[6]));");
+         append_line(fs_buf, &fs_len, "texel.rgb = floor(texel.rgb * levels) / levels;");
++#endif
+         append_line(fs_buf, &fs_len, "}");
+ 
+         // scan lines
+@@ -568,8 +734,15 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+         glGetShaderiv(vertex_shader, GL_INFO_LOG_LENGTH, &max_length);
+         char error_log[1024];
+         fprintf(stderr, "Vertex shader compilation failed\n");
++#ifdef TARGET_SWITCH
++        // Never read more than the buffer holds, and log the source to diagnose the GLES driver.
++        glGetShaderInfoLog(vertex_shader, sizeof(error_log), NULL, &error_log[0]);
++        error_log[sizeof(error_log) - 1] = '\0';
++        fprintf(stderr, "%s\n--- source ---\n%.*s\n--- end ---\n", &error_log[0], (int)lengths[0], sources[0]);
++#else
+         glGetShaderInfoLog(vertex_shader, max_length, &max_length, &error_log[0]);
+         fprintf(stderr, "%s\n", &error_log[0]);
++#endif
+         sys_fatal("vertex shader compilation failed (see terminal)");
+     }
+ 
+@@ -582,8 +755,15 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+         glGetShaderiv(fragment_shader, GL_INFO_LOG_LENGTH, &max_length);
+         char error_log[1024];
+         fprintf(stderr, "Fragment shader compilation failed\n");
++#ifdef TARGET_SWITCH
++        // Never read more than the buffer holds, and log the source to diagnose the GLES driver.
++        glGetShaderInfoLog(fragment_shader, sizeof(error_log), NULL, &error_log[0]);
++        error_log[sizeof(error_log) - 1] = '\0';
++        fprintf(stderr, "%s\n--- source ---\n%.*s\n--- end ---\n", &error_log[0], (int)lengths[1], sources[1]);
++#else
+         glGetShaderInfoLog(fragment_shader, max_length, &max_length, &error_log[0]);
+         fprintf(stderr, "%s\n", &error_log[0]);
++#endif
+         sys_fatal("fragment shader compilation failed (see terminal)");
+     }
+ 
+@@ -835,13 +1015,19 @@ static void gfx_opengl_init(void) {
+ 
+     glBindBuffer(GL_ARRAY_BUFFER, opengl_vbo);
+ 
++#ifndef TARGET_SWITCH // GLES2 headers do not declare VAOs; this path is desktop-GL only anyway
+     if (vmajor >= 3 && !is_es) {
+         glGenVertexArrays(1, &opengl_vao);
+         glBindVertexArray(opengl_vao);
+     }
++#endif
+ 
+     glDepthFunc(GL_LEQUAL);
+     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++
++#ifdef TARGET_SWITCH
++    switch_msaa_init(vmajor, is_es);
++#endif
+ }
+ 
+ bool gfx_opengl_check_compatibility(void) {
+@@ -860,6 +1046,9 @@ static void gfx_opengl_on_resize(void) {
+ 
+ static void gfx_opengl_start_frame(void) {
+     frame_count++;
++#ifdef TARGET_SWITCH
++    switch_msaa_begin_frame();
++#endif
+ 
+     glDisable(GL_SCISSOR_TEST);
+     glDepthMask(GL_TRUE); // Must be set to clear Z-buffer
+@@ -869,6 +1058,9 @@ static void gfx_opengl_start_frame(void) {
+ }
+ 
+ static void gfx_opengl_end_frame(void) {
++#ifdef TARGET_SWITCH
++    switch_msaa_end_frame();
++#endif
+ }
+ 
+ static void gfx_opengl_finish_render(void) {
+@@ -879,6 +1071,9 @@ static const char* gfx_opengl_get_name(void) {
+ }
+ 
+ static void gfx_opengl_shutdown(void) {
++#ifdef TARGET_SWITCH
++    switch_msaa_destroy();
++#endif
+ }
+ 
+ struct GfxRenderingAPI gfx_opengl_api = {

@@ -1,0 +1,74 @@
+diff --git a/src/pc/rom_checker.cpp b/src/pc/rom_checker.cpp
+index 345bd09..f145aec 100644
+--- a/src/pc/rom_checker.cpp
++++ b/src/pc/rom_checker.cpp
+@@ -19,6 +19,42 @@ extern "C" {
+ 
+ namespace fs = std::filesystem;
+ 
++#ifdef TARGET_SWITCH
++#include <cstdio>
++#include <sys/stat.h>
++
++// std::filesystem::copy_file cannot work on Switch: it calls fchmod, which newlib/libnx do
++// not implement (ENOSYS). It creates an empty destination, then throws, and the uncaught
++// exception aborts the game. Copy with stdio instead, through a temporary file.
++static bool switch_copy_rom(const std::string &src, const std::string &dst) {
++    std::string tmp = dst + ".tmp";
++    FILE *in = fopen(src.c_str(), "rb");
++    if (!in) { return false; }
++    FILE *out = fopen(tmp.c_str(), "wb");
++    if (!out) { fclose(in); return false; }
++    std::vector<char> buf(256 * 1024);
++    bool ok = true;
++    size_t n;
++    while ((n = fread(buf.data(), 1, buf.size(), in)) > 0) {
++        if (fwrite(buf.data(), 1, n, out) != n) { ok = false; break; }
++    }
++    if (ferror(in)) { ok = false; }
++    fclose(in);
++    if (fclose(out) != 0) { ok = false; }
++    if (ok) {
++        remove(dst.c_str());
++        ok = (rename(tmp.c_str(), dst.c_str()) == 0);
++    }
++    if (!ok) { remove(tmp.c_str()); }
++    return ok;
++}
++
++static long long switch_file_size(const std::string &path) {
++    struct stat st;
++    return (stat(path.c_str(), &st) == 0) ? (long long)st.st_size : -1;
++}
++#endif
++
+ bool gRomIsValid = false;
+ char gRomFilename[SYS_MAX_PATH] = "";
+ 
+@@ -62,12 +98,26 @@ static bool is_rom_valid(const std::string romPath) {
+             std::string destPath = fs_get_write_path("") + std::string("baserom.") + md5->localizationName + ".z64";
+ 
+             // Copy the rom to the user path
++#ifdef TARGET_SWITCH
++            // Also replaces a copy of the wrong size, such as the empty file earlier builds
++            // left behind when copy_file failed.
++            if (romPath != destPath && switch_file_size(destPath) != switch_file_size(romPath)) {
++                if (!switch_copy_rom(romPath, destPath)) {
++                    // SD card full or read-only: load the ROM from where it is.
++                    printf("rom: could not copy '%s' to '%s', loading it in place\n", romPath.c_str(), destPath.c_str());
++                    snprintf(gRomFilename, SYS_MAX_PATH, "%s", romPath.c_str());
++                    gRomIsValid = true;
++                    return true;
++                }
++            }
++#else
+             if (romPath != destPath && !std::filesystem::exists(std::filesystem::path(destPath))) {
+                 std::filesystem::copy_file(
+                     std::filesystem::path(romPath),
+                     std::filesystem::path(destPath)
+                 );
+             }
++#endif
+ 
+             snprintf(gRomFilename, SYS_MAX_PATH, "%s", destPath.c_str()); // Load the copied rom
+             gRomIsValid = true;
