@@ -15,7 +15,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS. Primera medida en consola (0.2.3): 30 FPS en el exterior del castillo, 2 jugadores en línea, pantalla de la consola. Falta medir Bob-omb Battlefield con 4 jugadores y en dock. No se ha tocado el reloj de la CPU/GPU |
-| 8. Instalador | Verificado (lógica) / Confirmado en consola (instalar) / Icono del menú HOME: verificado en emulador salvo el registro en el sistema, pendiente de consola | 280 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar, cifrado y paquetes del icono HOME) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
+| 8. Instalador | Verificado (lógica) / Confirmado en consola (instalar) / Icono del menú HOME: **confirmado en consola** (0.2.6) | 280 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar, cifrado y paquetes del icono HOME) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
 | 9. Pruebas | En curso (host: instalador, shaders GLES; emulador: red directa y CoopNet) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
 
@@ -69,8 +69,8 @@ HOME menu failed: error 2001-0114 (0xe401)* (handle no válido). Causa: desde el
 `IApplicationManagerInterface` hay que pedirla con `nsGetApplicationManagerInterface()`.
 Los tres comandos enviados directamente (16, 27 y 404) usaban la sesión vacía; las
 funciones de libnx (borrar la aplicación, listar registros) no estaban afectadas. Al
-fallar, el instalador deshizo lo escrito. Corregido en la 0.2.6, pendiente de
-confirmar en consola.
+fallar, el instalador deshizo lo escrito. Corregido en la 0.2.6 y **confirmado en consola**: el icono se
+añade al menú HOME y abre el juego ("funciona genial").
 
 Sin verificar en emulador (Ryujinx no implementa ncm, el servicio de contenido): el registro en el
 sistema (*Add the icon*) y *Remove the icon*. En Ryujinx terminan con un error
@@ -405,4 +405,5 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.
 * Icono del menú HOME: necesita `prod.keys` de la consola (Lockpick_RCM) y sigpatches.
-  El registro en el sistema no se ha podido probar fuera de una consola.
+  Confirmado en consola con la 0.2.6. Sin probar en consola: *Remove the icon* y la
+  exportación a `.nsp`.
