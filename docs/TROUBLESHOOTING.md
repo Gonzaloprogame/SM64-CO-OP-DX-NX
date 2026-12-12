@@ -88,6 +88,12 @@ Pasaba en la 0.2.1 y la 0.2.2 al unirse a una sala (CoopNet o IP) con algún mod
 tuvieras ya descargado: el juego se cerraba al terminar la descarga, en la pantalla
 "Uniéndose", y volvía a pasar en cada intento. Actualiza a la 0.2.3 o posterior.
 
+**Los mods no tienen su propia música o sonidos**
+Hasta la 0.2.3 el audio que cargan los mods (por ejemplo, la música de Arena en los mapas
+Spire, Rainbow y City) no sonaba en la Switch. Actualiza a la 0.2.4 o posterior. Si
+sigue sin sonar, envía `log.txt`: las líneas que empiezan por `mod audio:` dicen si el
+motor de audio de los mods arrancó.
+
 **"Se ha cerrado el programa a causa de un error" mientras juegas**
 Es un fallo dentro del juego. Envía:
 1. Qué estabas haciendo justo antes (menú, nivel, partida en línea, al salir, …).

@@ -10,7 +10,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 2. Arquitectura | Verificado | upstream fijado (v1.5.1, `8cd6e59`) + `port/overlay` + `port/patches` |
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
-| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
+| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Audio propio de los mods (miniaudio): mudo hasta la 0.2.3; mezclado con el audio del juego desde la 0.2.4, verificado en emulador, pendiente de consola. Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
 | 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch). Unirse a una sala con un mod que no estaba en la caché cerraba el juego (0.2.1/0.2.2): corregido en la 0.2.3 y **confirmado en consola** (se une a una sala con el mod "Speedrun Timer Reworked", el mod funciona y juega con otro jugador en el mismo nivel) | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
@@ -80,10 +80,10 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
     de la Switch se destruye. La causa debe de estar en otra parte de `network_shutdown`
     (Lua, mods, DynOS…) o en algo que el emulador no reproduce.
   * Conexión directa: solo cierra el socket.
-  * Audio de mods (miniaudio, lo usa p. ej. el modo Arena): en la Switch solo existe el
+  * Audio de mods (miniaudio, lo usa p. ej. el modo Arena): en la Switch solo existía el
     backend nulo. Iniciar y parar el motor tres veces seguidas funciona en Ryujinx, así
-    que no parece la causa, pero el audio propio de los mods no suena en la Switch
-    (ver limitaciones).
+    que no parecía la causa; el audio propio de los mods no sonaba (corregido en la 0.2.4,
+    ver "Audio de los mods" abajo).
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
@@ -176,6 +176,63 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   * Unirse de verdad a una sala con mods no se puede probar aquí (hace falta la ROM para
     pasar del menú). **Confirmado en consola** con la 0.2.3 (octava prueba).
 
+## Audio de los mods (0.2.4)
+
+* Los mods cargan sus propios sonidos y músicas con miniaudio (`audio_stream_load`,
+  `audio_sample_load`, …; p. ej. Arena pone música propia en los mapas Spire, Rainbow y
+  City y quita la del juego). En PC miniaudio abre su propio dispositivo de salida. En la
+  Switch no tiene backend para la consola (solo el nulo, que no suena) y SDL, que usa el
+  audio del juego, no permite abrir un segundo dispositivo de salida en la consola. Hasta
+  la 0.2.3 el audio de los mods no sonaba (en esos mapas de Arena no había música).
+* Corrección (`port/overlay/src/pc/switch/switch_mod_audio.c`, parches de
+  `smlua_audio_utils.c` y `pc_main.c` bajo `TARGET_SWITCH`):
+  * El motor de miniaudio se crea sin dispositivo, al formato de salida del juego
+    (32 kHz estéreo); miniaudio convierte cada sonido a ese formato.
+  * Un hilo propio hace de dispositivo: lee del motor y mantiene ~40 ms decodificados en
+    un búfer circular sin bloqueos (`ma_pcm_rb`). Decodifica en ese hilo, como en PC el
+    hilo del dispositivo, así que los avisos de fin de sonido llegan desde fuera del hilo
+    principal, como espera el código original. Va en otro núcleo de la CPU (el 1) si el
+    proceso puede usarlo: no quita tiempo al hilo principal del juego.
+  * `buffer_audio()` suma el audio de los mods al del juego, con recorte a ±32767, justo
+    antes de entregarlo a SDL, después del volumen general (los sonidos de los mods ya lo
+    incluyen, como en PC). Con el audio del juego silenciado, el de los mods se consume
+    igual para que no se desfase.
+  * Si una mezcla no encuentra bastante audio decodificado, esa parte queda en silencio
+    solo para los mods, se anota en `log.txt` (`mod audio: mixed X of Y frames`) y el hilo
+    pasa a decodificar más por adelantado (8 ms más cada vez, hasta 80 ms).
+* Diferencias con PC: el audio de los mods suena ~40 ms más tarde que en PC (lo que va
+  decodificado por adelantado) y va al ritmo del audio del juego. Si el juego va por
+  debajo de 30 FPS, el audio del juego se entrecorta y el de los mods con él.
+* Verificación (`port/tests/audio/modaudiotest.nro`, en Ryujinx): usa el miniaudio del
+  juego tal cual y repite el camino del juego: dispositivo SDL como `audio_sdl.c`, un
+  ciclo cada 1/30 s, tamaños de búfer como `buffer_audio()` y carga de sonidos como
+  `smlua_audio_utils.c`. 118 comprobaciones, 0 fallos (en dos ejecuciones):
+  * Suma exacta: un sonido constante de 0,25 añade exactamente 8191 durante exactamente
+    sus 3200 frames; con 30000 de base se recorta a 32767 y con -30000 a -32768.
+  * Ogg Vorbis (44,1 kHz estéreo), MP3 (48 kHz mono) y AIFF (22,05 kHz estéreo), los
+    tres formatos que admiten los mods: suenan a su frecuencia exacta (FFT del audio
+    mezclado: 440,00 / 660,00 / 880,00 Hz), con el nivel esperado (11671 y 10999 frente a
+    11585 de un seno a media escala), duran lo que deben (1,500 s) y después hay silencio.
+    Retardo medido entre empezar un sonido y oírse en la mezcla: 6–40 ms.
+  * Tres reproducciones superpuestas de un sample (copias como en `audio_sample_play`):
+    el aviso de fin de cada copia llega desde el hilo lector, no desde el principal.
+  * Con el audio del juego silenciado, una música de 1,5 s termina a su tiempo.
+  * Tres ciclos de iniciar, reproducir y parar (cada vez que se entra en una partida y se
+    sale), con el hilo lector en el núcleo 1.
+  * Las tres músicas reales de Arena (`city.ogg`, `rainbow.ogg`, `snow.ogg`) suenan.
+  * Por qué no basta con abrir otro dispositivo: con el del juego abierto, SDL rechaza un
+    segundo dispositivo de salida («Audio device already open»; el controlador de audio
+    de SDL para la Switch es el mismo en el emulador y en la consola).
+  * Mezclas cortas: 2 en la ronda de calentamiento (primera vez que se usa cada
+    decodificador), 0–1 en la primera ronda y 0 en las demás y con las músicas de Arena.
+    Se atribuyen al emulador (traduce el código la primera vez y comparte 4 núcleos del PC
+    con su compilador y su renderizado por software); la prueba admite hasta 2 por ronda.
+    En la consola deberían ser 0: `log.txt` las anota si las hay.
+  * El juego 0.2.4 enlaza las llamadas en su sitio (`audio_load_internal` →
+    `switch_mod_audio_engine_init`, `buffer_audio` → `switch_mod_audio_mix`, también el
+    caso silenciado) y arranca en Ryujinx como antes.
+  * No probado: el audio de mods dentro del juego (hace falta la ROM para pasar del menú).
+
 ## Informe de fallos (0.2.2)
 
 * `port/overlay/src/pc/switch/switch_crash.c`: manejador de excepciones de libnx
@@ -193,6 +250,7 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   * 0.2.1: build ID `df219df9066a998c623b971f95e8c2ae0733cf89`.
   * 0.2.2: build ID `1343fc2103e1981417d2de9bf6eb596f1de64dfc`.
   * 0.2.3: build ID `82f57e55b636e3c547c2e87fd587badb35f04dff`.
+  * 0.2.4: build ID `7fd29bd590adf3dc293fd30dc3ec421275e70038`.
 * `log.txt` empieza ahora con la versión: `sm64coopdx v1.5.1, Switch port 0.2.2`.
 * Verificación (`port/tests/crash`, en Ryujinx): con los registros de una cadena de
   llamadas conocida, el informe se escribe completo y `symbolize.py` da
@@ -269,6 +327,8 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
 * Añadido: informe de fallos en `log.txt` (ver "Informe de fallos" arriba).
 * Añadido: rutas NULL en las funciones de archivos devuelven el error de glibc en lugar
   de cerrar el juego (ver "Fallo al unirse a una sala con mods" arriba).
+* Audio de los mods: el motor de miniaudio funciona sin dispositivo y su salida se mezcla
+  con el audio del juego (ver "Audio de los mods" arriba).
 
 ## Limitaciones conocidas
 
@@ -277,9 +337,7 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
   la conexión directa por IP y dos Switch juntas; la imagen con antialiasing (el
   arranque con el antialiasing guardado sí está confirmado).
 * Antialiasing: máximo 4x. El 2x no se ha podido comprobar (el emulador lo dibuja mal).
-* Audio propio de los mods (sonidos y música cargados desde Lua con miniaudio): no suena
-  en la Switch, porque miniaudio no tiene backend para la consola y usa el nulo. El audio
-  del juego (SDL) no se ve afectado. Pendiente: un backend de miniaudio sobre SDL o
-  `audout`.
+* Audio propio de los mods (0.2.4): suena ~40 ms más tarde que en PC y va al ritmo del
+  audio del juego (ver "Audio de los mods"). Sin confirmar en consola.
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.

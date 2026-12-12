@@ -44,6 +44,7 @@ bash port/tests/net/build.sh coopnet          # coopnettest.nro: CoopNet (con po
 bash port/tests/gfx/build.sh                  # egltest.nro: ventana EGL y antialiasing (framebuffer MSAA)
 bash port/tests/crash/build.sh                # crashtest.nro: informe de fallos en el log
 bash port/tests/libc/build.sh                 # libctest.nro: rutas NULL sin cerrar el juego
+bash port/tests/audio/build.sh                # modaudiotest.nro: audio de los mods (+ sonidos en build/audio-test/sd/)
 python3 scripts/symbolize.py log.txt build/src/build/us_pc/sm64coopdx.elf   # direcciones de un fallo -> funciones
 python3 scripts/verify_nro.py build/game/sm64coopdx.nro
 python3 scripts/verify_nro.py --payload build/installer/sm64coopdx-installer.nro

@@ -43,6 +43,16 @@ no desde el álbum.
 ## Audio
 - [ ] Música y efectos sin cortes en el menú y en Bob-omb Battlefield.
 - [ ] Voces personalizadas (Luigi/Toad/Wario) suenan.
+- [ ] Audio de los mods (0.2.4): aloja con el mod **Arena** (sin otros mods que añadan
+      niveles). En los mapas Spire, Rainbow y City suena su música propia (hasta la 0.2.3
+      allí no había música). Al pausar baja de volumen; los ajustes *Options → Sound*
+      (Master, Music) la afectan. `log.txt` tiene `mod audio: ... reader thread on core 1`
+      y ninguna línea `mod audio: mixed X of Y frames`.
+- [ ] Prueba sin ROM: `bash port/tests/audio/build.sh`, copia `build/audio-test/sd/modaudiotest/`
+      a la raíz de la SD y abre `modaudiotest.nro`: `sdmc:/modaudiotest.txt` termina en
+      `RESULT: PASS`, y en la consola las líneas `mixes short of decoded audio` deberían
+      marcar 0. Mientras corre se oyen los tonos de prueba (440, 660 y 880 Hz) y trozos de
+      la música de Arena.
 
 ## Controles
 - [ ] Mando Pro: movimiento, salto, cámara, pausa.
