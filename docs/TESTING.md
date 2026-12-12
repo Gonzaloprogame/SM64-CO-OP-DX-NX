@@ -21,6 +21,13 @@ no desde el álbum.
 - [ ] Portátil: imagen a pantalla completa, sin franjas raras.
 - [ ] Dock: pasa a 1080p al conectar y vuelve al desconectar sin pantalla negra.
 - [ ] Texto del menú legible (DJUI) en ambos modos.
+- [ ] Antialiasing: en *Options → Display → Anti-aliasing* aparecen Off, 2x y 4x. Elige 4x,
+      reinicia el juego: arranca, los bordes del escenario se ven suavizados y `log.txt`
+      tiene `anti-aliasing: ... using 4x`. Repite con 2x (imagen completa, no comprimida)
+      y con el dock conectado y desconectado. Vuelve a Off.
+- [ ] Prueba de ventana/EGL: `bash port/tests/gfx/build.sh`, abre `egltest.nro` desde el
+      Homebrew Menu y envía `sdmc:/egltest.txt` (y `egltest_*.ppm`); la última línea debe
+      ser `RESULT PASS`.
 
 ## Audio
 - [ ] Música y efectos sin cortes en el menú y en Bob-omb Battlefield.

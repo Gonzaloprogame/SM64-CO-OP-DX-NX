@@ -1,8 +1,14 @@
 diff --git a/src/pc/gfx/gfx_sdl.c b/src/pc/gfx/gfx_sdl.c
-index be965e8..36630ef 100644
+index be965e8..9dc9ce6 100644
 --- a/src/pc/gfx/gfx_sdl.c
 +++ b/src/pc/gfx/gfx_sdl.c
-@@ -34,6 +34,7 @@
+@@ -31,9 +31,13 @@
+ #include <unistd.h>
+ 
+ #include "gfx_window_manager_api.h"
++#ifdef TARGET_SWITCH
++#include "gfx_opengl.h"
++#endif
  #include "gfx_screen_config.h"
  #include "../pc_main.h"
  #include "../configfile.h"
@@ -10,7 +16,7 @@ index be965e8..36630ef 100644
  #include "../cliopts.h"
  
  #include "pc/controller/controller_keyboard.h"
-@@ -72,6 +73,9 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
+@@ -72,6 +76,9 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
  }
  
  static void gfx_sdl_set_fullscreen(void) {
@@ -20,7 +26,7 @@ index be965e8..36630ef 100644
      if (configWindow.reset)
          configWindow.fullscreen = false;
      if (configWindow.fullscreen == IS_FULLSCREEN())
-@@ -86,6 +90,14 @@ static void gfx_sdl_set_fullscreen(void) {
+@@ -86,6 +93,14 @@ static void gfx_sdl_set_fullscreen(void) {
  }
  
  static void gfx_sdl_reset_dimension_and_pos(void) {
@@ -35,7 +41,7 @@ index be965e8..36630ef 100644
      if (configWindow.exiting_fullscreen) {
          configWindow.exiting_fullscreen = false;
          SDL_ShowCursor(0);
-@@ -117,7 +129,11 @@ static void gfx_sdl_init(const char *window_title) {
+@@ -117,14 +132,25 @@ static void gfx_sdl_init(const char *window_title) {
  
      SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
      SDL_Init(SDL_INIT_VIDEO);
@@ -45,9 +51,23 @@ index be965e8..36630ef 100644
      SDL_StartTextInput();
 +#endif
  
++#ifdef TARGET_SWITCH
++    // The Switch EGL has no multisample window configs: a multisample window cannot be
++    // created at all. Anti-aliasing is done by the renderer instead (gfx_opengl.c).
++    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
++    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
++#else
      if (configWindow.msaa > 0) {
          SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-@@ -138,12 +154,35 @@ static void gfx_sdl_init(const char *window_title) {
+         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, configWindow.msaa);
+     } else {
+         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+     }
++#endif
+ 
+     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+@@ -138,12 +164,35 @@ static void gfx_sdl_init(const char *window_title) {
      int xpos = (configWindow.x == WAPI_WIN_CENTERPOS) ? SDL_WINDOWPOS_CENTERED : configWindow.x;
      int ypos = (configWindow.y == WAPI_WIN_CENTERPOS) ? SDL_WINDOWPOS_CENTERED : configWindow.y;
  
@@ -83,7 +103,17 @@ index be965e8..36630ef 100644
  
      gfx_sdl_set_vsync(configWindow.vsync);
  
-@@ -350,11 +389,20 @@ static void gfx_sdl_shutdown(void) {
+@@ -327,6 +376,9 @@ static void gfx_sdl_delay(u32 ms) {
+ }
+ 
+ static int gfx_sdl_get_max_msaa(void) {
++#ifdef TARGET_SWITCH
++    return gfx_opengl_switch_max_msaa();
++#endif
+     int maxSamples = 0;
+     glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+     if (maxSamples > 16) { maxSamples = 16; }
+@@ -350,11 +402,20 @@ static void gfx_sdl_shutdown(void) {
  }
  
  static bool gfx_sdl_has_focus(void) {

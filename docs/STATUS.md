@@ -10,7 +10,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 2. Arquitectura | Verificado | upstream fijado (v1.5.1, `8cd6e59`) + `port/overlay` + `port/patches` |
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
-| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online") | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3 |
+| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Antialiasing: corregido en 0.2.1 y verificado en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
 | 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; pendiente de confirmar en consola | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
@@ -45,6 +45,11 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 * Cuarta prueba: controles, audio y el resto funcionan; el juego en línea no. Causas
   encontradas (ver "Red" más abajo); corregidas en la 0.2.0, pendiente de confirmar en
   consola.
+* Quinta prueba (0.2.0): error fatal 2-0000 al arrancar, "Could not create the game
+  window: Could not create GLES window surface". Reproducido en Ryujinx con la opción
+  de antialiasing activada (`msaa` distinto de 0 en `user/sm64config.txt`); es la única
+  causa encontrada que da este error, y no depende de los cambios de red de la 0.2.0.
+  Corregido en la 0.2.1 (ver "Vídeo" abajo); pendiente de confirmar en consola.
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
@@ -62,6 +67,38 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   instalador dependía de la fuente del sistema (ahora DejaVu Sans incluida), el
   diálogo de desinstalar empezaba en una opción destructiva y daba la vuelta, y
   el desinstalador llamaba a `rmdir` sobre carpetas no vacías (Ryujinx fallaba).
+
+## Vídeo: antialiasing (MSAA)
+
+* Causa del error de la quinta prueba: el menú de sm64coopdx ofrece antialiasing
+  porque el driver informa de `GL_MAX_SAMPLES` = 8, y el juego pedía entonces una
+  ventana multisample. La EGL de la Switch (Mesa) solo tiene 7 configuraciones de
+  ventana, todas sin multisample, así que la ventana no se puede crear y el juego se
+  cierra en cada arranque mientras la opción siga guardada.
+* Corrección (0.2.1, `gfx_sdl.c` y `gfx_opengl.c` bajo `TARGET_SWITCH`): la ventana se
+  crea siempre sin multisample. Con el antialiasing activado, cada frame se dibuja en
+  un framebuffer multisample propio (renderbuffers de color RGBA8 y profundidad de 24
+  bits) y al final del frame se resuelve en la ventana con `glBlitFramebuffer`. Se
+  vuelve a crear si cambia el tamaño de la ventana (modo portátil/TV). Si el
+  framebuffer no se puede crear (por ejemplo, sin memoria), se sigue sin antialiasing
+  en vez de cerrarse. El nivel se lee al arrancar, como en las demás plataformas (el
+  menú ya avisa de que hay que reiniciar).
+* Máximo 4x: en Ryujinx el resultado de 8x sale mal (la imagen ocupa 1/4 del ancho y
+  1/2 del alto) y a 1080p 8x necesita unos 130 MB y mucho más ancho de banda del que
+  tiene la Tegra X1. Un valor guardado de 8x o 16x usa 4x; el menú ofrece Off, 2x y 4x.
+* Verificación (`port/tests/gfx/egltest.c`, en Ryujinx):
+  * SDL con multisample 2x, 4x, 8x y 16x: falla con el mismo mensaje que en la consola.
+    Sin multisample funciona, también justo después de un intento fallido.
+  * EGL: 7 configuraciones, 0 con muestras. `eglChooseConfig` no encuentra ninguna
+    para 2x a 16x.
+  * Ruta del juego: un triángulo dibujado directamente en la ventana tiene 0 píxeles de
+    borde intermedios; dibujado en el framebuffer 4x y resuelto, tiene 512 (bordes
+    suavizados, comprobado también a la vista).
+  * El juego (0.2.1) con `msaa` 0, 4, 8 y 16 arranca y dibuja la pantalla "No ROM
+    found" a pantalla completa (el framebuffer 4x se crea a 1920x1080).
+  * Con 2x la imagen sale comprimida a la mitad del ancho en Ryujinx. Es el mismo
+    problema del emulador al resolver 2x y 8x (4x sale bien). En la consola no se ha
+    probado; si pasa, el menú sigue visible para cambiarlo.
 
 ## Red: causas encontradas y verificación
 
@@ -123,10 +160,13 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
   modo applet, error del sistema en errores fatales).
 * Red: sockets IPv4 en la conexión directa; correcciones de libcoopnet y libjuice
   (`deps/patches`, ver "Red" arriba); errores de red siempre registrados.
+* Vídeo: antialiasing con un framebuffer multisample en lugar de una ventana
+  multisample, máximo 4x (ver "Vídeo" arriba).
 
 ## Limitaciones conocidas
 
 * En consola se ha probado el juego hasta jugar (gráficos, audio, controles); el
-  juego en línea corregido aún no.
+  juego en línea corregido y el antialiasing de la 0.2.1 aún no.
+* Antialiasing: máximo 4x. El 2x no se ha podido comprobar (el emulador lo dibuja mal).
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.

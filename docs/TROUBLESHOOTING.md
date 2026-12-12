@@ -61,7 +61,8 @@ juego. Si sigue sin responder, revisa *Options → Controls* (puede que *Disable
 esté activado).
 
 **El rendimiento baja**
-* Desactiva *Options → Display → Anti-aliasing*.
+* Desactiva *Options → Display → Anti-aliasing* (cuesta memoria y ancho de banda de la GPU,
+  sobre todo a 1080p en el dock).
 * Si la tasa varía mucho, ajusta *Framerate Mode* / *Frame Limit* a 30 en *Options → Display*.
 * Los mods con muchos objetos o los niveles personalizados pesados exigen más a la CPU.
 * Anota el nivel, el número de jugadores y los mods activos, y adjunta `log.txt`.
@@ -69,6 +70,18 @@ esté activado).
 **Pantalla negra al conectar o desconectar el dock**
 Avísanos con `log.txt`: el juego debería adaptarse a 720p (portátil) y 1080p (televisor)
 sin reiniciar.
+
+**Error 2-0000 al arrancar: "Could not create the game window: Could not create GLES window surface"**
+Pasaba en la 0.2.0 y anteriores si se había activado *Options → Display →
+Anti-aliasing*: la Switch no admite ventanas con antialiasing y el juego se cerraba en
+cada arranque. Actualiza a la 0.2.1 o posterior: el antialiasing se hace de otra forma y
+el ajuste guardado se respeta (máximo 4x). Si no puedes actualizar, abre
+`/switch/sm64coopdx/user/sm64config.txt` y cambia la línea `msaa` a `msaa 0` (o borra el
+archivo, ver abajo). Si el error sigue con la 0.2.1, envía `log.txt`.
+
+**Con antialiasing a 2x la imagen sale comprimida o descolocada**
+Pasa en el emulador Ryujinx; en la consola no se ha comprobado. Usa 4x o desactívalo
+(*Options → Display → Anti-aliasing*, y reinicia el juego) y avísanos con `log.txt`.
 
 **"Se ha cerrado el programa a causa de un error" al arrancar el juego**
 Si en `/switch/sm64coopdx/user/` hay un `baserom.us.z64` de 0 bytes, lo dejó la versión

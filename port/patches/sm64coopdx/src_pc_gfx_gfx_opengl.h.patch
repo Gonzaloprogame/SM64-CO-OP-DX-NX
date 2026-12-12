@@ -1,0 +1,13 @@
+diff --git a/src/pc/gfx/gfx_opengl.h b/src/pc/gfx/gfx_opengl.h
+index 745274e..d6f6ed6 100644
+--- a/src/pc/gfx/gfx_opengl.h
++++ b/src/pc/gfx/gfx_opengl.h
+@@ -6,5 +6,8 @@
+ extern struct GfxRenderingAPI gfx_opengl_api;
+ 
+ bool gfx_opengl_check_compatibility(void);
++#ifdef TARGET_SWITCH
++int gfx_opengl_switch_max_msaa(void); // anti-aliasing levels the renderer can do, 0 = none
++#endif
+ 
+ #endif
