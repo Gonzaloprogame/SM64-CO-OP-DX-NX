@@ -10,10 +10,10 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 2. Arquitectura | Verificado | upstream fijado (v1.5.1, `8cd6e59`) + `port/overlay` + `port/patches` |
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
-| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Audio propio de los mods (miniaudio): mudo hasta la 0.2.3; mezclado con el audio del juego desde la 0.2.4, verificado en emulador, pendiente de consola. Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
+| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Audio propio de los mods (miniaudio): mudo hasta la 0.2.3; mezclado con el audio del juego desde la 0.2.4, verificado en emulador y **confirmado en consola**. Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
 | 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch). Unirse a una sala con un mod que no estaba en la caché cerraba el juego (0.2.1/0.2.2): corregido en la 0.2.3 y **confirmado en consola** (se une a una sala con el mod "Speedrun Timer Reworked", el mod funciona y juega con otro jugador en el mismo nivel) | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
-| 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
+| 6b. Cooperativo en la misma consola | No implementado (el usuario no lo necesita: aparcado) | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS. Primera medida en consola (0.2.3): 30 FPS en el exterior del castillo, 2 jugadores en línea, pantalla de la consola. Falta medir Bob-omb Battlefield con 4 jugadores y en dock. No se ha tocado el reloj de la CPU/GPU |
 | 8. Instalador | Verificado (lógica) / Confirmado en consola (instalar) / Icono del menú HOME: **confirmado en consola** (0.2.6) | 280 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar, cifrado y paquetes del icono HOME) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
 | 9. Pruebas | En curso (host: instalador, shaders GLES; emulador: red directa y CoopNet) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
@@ -396,14 +396,15 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
 ## Limitaciones conocidas
 
 * En consola se ha probado el juego hasta jugar (gráficos, audio, controles) y en línea
-  uniéndose a una sala con un mod (0.2.3). Sin confirmar todavía: alojar en la Switch,
-  la conexión directa por IP y dos Switch juntas; la imagen con antialiasing (el
-  arranque con el antialiasing guardado sí está confirmado).
+  uniéndose a una sala con un mod (0.2.3), alojando partidas desde la Switch y con el
+  audio de los mods. Sin confirmar todavía: la conexión directa por IP, dos Switch
+  juntas y la imagen con antialiasing (el arranque con el antialiasing guardado sí está
+  confirmado).
 * Antialiasing: máximo 4x. El 2x no se ha podido comprobar (el emulador lo dibuja mal).
 * Audio propio de los mods (0.2.4): suena ~40 ms más tarde que en PC y va al ritmo del
-  audio del juego (ver "Audio de los mods"). Sin confirmar en consola.
+  audio del juego (ver "Audio de los mods"). Confirmado en consola: suena bien.
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
-* Un solo jugador por consola hasta la fase 6b.
+* Un solo jugador por consola (fase 6b aparcada: el usuario no la necesita).
 * Icono del menú HOME: necesita `prod.keys` de la consola (Lockpick_RCM) y sigpatches.
   Confirmado en consola con la 0.2.6. Sin probar en consola: *Remove the icon* y la
   exportación a `.nsp`.
