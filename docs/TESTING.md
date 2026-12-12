@@ -14,6 +14,18 @@ no desde el álbum.
 - [ ] Reinstalar/actualizar conserva `sm64config.txt` y `sm64_save_file.bin`.
 - [ ] Desinstalar (conservar datos) deja `user/`; desinstalar todo borra la carpeta.
 - [ ] HOME queda bloqueado durante una tarea y vuelve a funcionar después.
+- [ ] Salir con + y con *Exit* vuelve al Homebrew Menu sin error (en la 0.2.4 se cerraba con error).
+
+## Icono del menú HOME (0.2.5)
+- [ ] Con `/switch/prod.keys` de Lockpick_RCM, la pantalla muestra *Keys: ... (checked)* en verde.
+- [ ] Con un `prod.keys` de otra consola (o un `header_key` cambiado) muestra *not this console's keys*.
+- [ ] *Add the icon to the HOME menu* termina con *Success* y el icono "SM64 Co-op DX" aparece en el menú HOME con su imagen.
+- [ ] Al abrir el icono, el juego arranca; `log.txt` dice `memory: ... (application mode)`.
+- [ ] Al salir del juego se vuelve al menú HOME.
+- [ ] Con el juego renombrado, el icono abre el instalador.
+- [ ] *Reinstall the icon* funciona con el icono ya instalado.
+- [ ] *Remove the icon* lo quita del menú HOME; *Uninstall* del juego también lo quita.
+- [ ] *Only save it as an .nsp file* crea `sm64coopdx-home.nsp` (449 KB) y se instala con otro instalador.
 
 ## Juego: arranque y vídeo
 - [ ] Llega al menú principal sin errores.

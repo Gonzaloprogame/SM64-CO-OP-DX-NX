@@ -17,6 +17,18 @@ Antes de nada, el juego escribe un registro de cada ejecución en
 | **Cannot write ... read-only or full** | La SD está protegida, llena o con errores de sistema de archivos. Revísala en el PC. |
 | **Cannot replace ... (is the game still open?)** | Cierra sm64coopdx y vuelve a ejecutar el instalador. |
 
+### Icono del menú HOME
+
+| Mensaje o síntoma | Causa y solución |
+|---|---|
+| **Keys: Not found** / **No keys file found** | Falta `/switch/prod.keys`. Arranca Lockpick_RCM como payload y vuelca las claves (las guarda en `/switch/prod.keys`). |
+| **no valid header_key** | El archivo no tiene una línea `header_key = ...` de 64 cifras hexadecimales. Vuelve a volcar las claves con Lockpick_RCM. |
+| **not this console's keys** | Las claves son de otra consola o de otra instalación: no descifran los archivos del sistema. Vuelca las de esta consola. |
+| **... failed: error 2xxx-yyyy** al añadir el icono | El sistema rechazó la instalación. Apunta el código y abre un informe; mientras tanto puedes usar *Only save it as an .nsp file* e instalar el `.nsp` con otro instalador. |
+| El icono aparece pero al abrirlo sale un error del sistema | La consola no acepta contenido sin firma de Nintendo: faltan los parches de firma (sigpatches) para tu versión de Atmosphère y del firmware. |
+| Al abrir el icono: **error 2347-0003** | No se encuentra `/switch/sm64coopdx/sm64coopdx.nro` (ni el instalador en `/switch/sm64coopdx-installer/`). Vuelve a instalar el juego. Si solo falta el juego, el icono abre el instalador. |
+| El icono sigue mostrando un nombre o imagen antiguos | Reinicia la consola (el menú HOME guarda una caché). |
+
 Un fallo a mitad de instalación es seguro: cada archivo se escribe como `.tmp` y solo
 sustituye al anterior después de verificarse. Basta con repetir la instalación.
 

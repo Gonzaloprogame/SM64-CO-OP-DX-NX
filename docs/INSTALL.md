@@ -30,6 +30,44 @@
 
 La primera vez, el juego extrae los gráficos y sonidos de la ROM; tarda un poco más.
 
+## Icono en el menú HOME (opcional)
+
+El instalador puede poner un icono de **SM64 Co-op DX** en el menú HOME de la consola.
+Al abrirlo, el juego arranca con toda la memoria de la consola, sin pasar por el
+Homebrew Menu ni mantener R sobre un juego. El juego sigue en `/switch/sm64coopdx/`:
+el icono solo lo abre (es un *forwarder*), así que las actualizaciones del juego no
+obligan a reinstalarlo.
+
+Requisitos:
+
+* **Las claves de tu consola** en `/switch/prod.keys`. Se obtienen con
+  [Lockpick_RCM](https://github.com/saneki/Lockpick_RCM) (arrancado como payload), que
+  las guarda justo ahí. El instalador las usa en la propia consola para construir el
+  icono; no se copian ni se guardan en ningún otro sitio, y el proyecto no incluye
+  ninguna clave.
+* **Parches de firma (sigpatches)** en Atmosphère, como para cualquier forwarder o
+  contenido instalado que no venga de Nintendo. Si ya usas otros forwarders, los tienes.
+
+Pasos:
+
+1. Instala el juego como se explica arriba.
+2. En el instalador, elige **Add an icon to the HOME menu...**.
+3. Comprueba la línea **Keys**: en verde *(checked)* = son las claves de esta consola;
+   en amarillo *(could not be checked)* = se encontraron pero no se pudieron comprobar
+   (se puede continuar); en rojo = falta el archivo o no es de esta consola.
+4. Elige **Add the icon to the HOME menu**. Vuelve al menú HOME: el icono aparece al final.
+
+Otras opciones de esa pantalla:
+
+* **Reinstall the icon** / **Remove the icon from the HOME menu**.
+* **Only save it as an .nsp file on the SD card**: guarda
+  `/switch/sm64coopdx-installer/sm64coopdx-home.nsp` para instalarlo con otro
+  instalador (DBI, sphaira, etc.). Solo sirve en esta consola.
+
+Si antes creaste un icono con otra herramienta, puedes borrarlo desde
+*Configuración del sistema → Gestión de datos → Gestionar software*. El icono del
+instalador tiene su propio identificador (`050B81EEA266B000`) y no lo sustituye.
+
 ## Instalación manual (sin instalador)
 
 1. Descomprime `sm64coopdx-switch-<versión>-manual.zip` en la raíz de la SD.
@@ -50,6 +88,8 @@ En el instalador, elige **Uninstall** y después:
 
 * *Remove the game, keep saves...*: borra el juego y conserva `user/`.
 * *Remove everything*: borra también partidas, configuración, mods propios y la copia de la ROM.
+
+En los dos casos también se quita el icono del menú HOME, si lo instalaste.
 
 ## Estructura en la SD
 

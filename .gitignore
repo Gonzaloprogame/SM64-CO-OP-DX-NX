@@ -9,3 +9,5 @@ port/forwarder/*.nso
 port/forwarder/*.npdm
 *.nsp
 *.nca
+installer/tests/test_core
+installer/tests/make_forwarder_nsp

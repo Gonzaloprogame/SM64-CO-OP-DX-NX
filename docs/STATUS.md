@@ -15,9 +15,62 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS. Primera medida en consola (0.2.3): 30 FPS en el exterior del castillo, 2 jugadores en línea, pantalla de la consola. Falta medir Bob-omb Battlefield con 4 jugadores y en dock. No se ha tocado el reloj de la CPU/GPU |
-| 8. Instalador | Verificado (lógica) / Pendiente de hardware (interfaz) | 168 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
+| 8. Instalador | Verificado (lógica) / Confirmado en consola (instalar) / Icono del menú HOME: verificado en emulador salvo el registro en el sistema, pendiente de consola | 280 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar, cifrado y paquetes del icono HOME) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
 | 9. Pruebas | En curso (host: instalador, shaders GLES; emulador: red directa y CoopNet) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
+
+## Icono del menú HOME (0.2.5)
+
+El instalador crea en la consola una aplicación instalada ("SM64 Co-op DX",
+`050B81EEA266B000`) cuyo programa es un *forwarder*: abre
+`/switch/sm64coopdx/sm64coopdx.nro` en modo aplicación (toda la memoria).
+
+* **Forwarder** (`port/forwarder`): nx-hbloader 2.4.5 (licencia ISC) con tres cambios
+  marcados `forwarder:` en el código: carga el juego (o el instalador si falta el
+  juego) en lugar de hbmenu, respeta `envSetNextLoad`, y al salir el programa sin pedir
+  otro termina el proceso (vuelve al menú HOME) en lugar de abrir hbmenu.
+* **Paquete** (`installer/source/core/forwarder.c`, `nca.c`, `crypto.c`, C portable):
+  NCA de programa (PFS0 con `main` + `main.npdm`, hashes SHA-256 por bloques), de control
+  (RomFS + IVFC con `control.nacp` y el icono en los 16 idiomas) y de metadatos (CNMT).
+  Secciones sin cifrar; la cabecera de cada NCA va cifrada con AES-XTS usando el
+  `header_key` de la propia consola (`/switch/prod.keys`). **El proyecto no contiene
+  ninguna clave**; las pruebas usan claves aleatorias. Firmas a cero: la consola necesita
+  sigpatches, como con cualquier forwarder.
+* **Instalación** (`installer/source/home.c`): comprueba la clave descifrando el
+  principio de archivos del sistema (ncm, BuiltInSystem); registra las tres NCA en la SD
+  (placeholder → escribir → registrar), guarda los metadatos (base de datos de contenido
+  de la SD) y añade el registro de la aplicación con ns (comandos 16 y 404 de
+  `IApplicationManagerInterface`, que libnx no envuelve). Quitar: ns
+  `DeleteApplicationCompletely` más limpieza de restos.
+
+Verificado:
+
+* Cifrado: AES-128 (FIPS-197), SHA-256 (FIPS 180-4) y AES-XTS con el tweak de Nintendo
+  contra una implementación independiente (Python `cryptography`).
+* hactool (implementación independiente) con una clave de prueba: abre las tres NCA,
+  todos los hashes (superbloque, tabla PFS0, niveles IVFC 0-5) son correctos y los
+  archivos extraídos son idénticos a los originales; detecta el NPDM. Un script aparte
+  comprueba el NACP, el CNMT (hashes, tamaños, ID de contenido) y los metadatos para ncm.
+* Ryujinx (con otra carpeta de datos y la clave de prueba; el `prod.keys` principal
+  sigue vacío), con comprobación de integridad del sistema de archivos activada: carga el
+  `.nsp`, muestra "SM64 Co-op DX v1.5.1 [050b81eea266b000]", arranca el forwarder y este
+  abre el juego (`log.txt`: `executable: /switch/sm64coopdx/sm64coopdx.nro`,
+  `memory: 3285 MB (application mode)`).
+* Forwarder: si falta el juego abre el instalador; un programa que pide cargar otro
+  (`envSetNextLoad`) lo encadena (`port/tests/forwarder`).
+* Instalador en Ryujinx: pantalla, estado de la clave y *Only save it as an .nsp file*;
+  el `.nsp` construido en el emulador es **idéntico byte a byte** al de la herramienta de
+  PC con la misma clave.
+
+Sin verificar (Ryujinx no implementa ncm, el servicio de contenido): el registro en el
+sistema (*Add the icon*) y *Remove the icon*. En Ryujinx terminan con un error
+controlado, sin cerrarse. Tampoco se puede ver en el emulador la vuelta al menú HOME al
+salir del juego (Ryujinx congela la imagen al terminar cualquier programa).
+
+También en la 0.2.5: **salir del instalador con + o con *Exit* lo cerraba con un error**
+(acceso a la dirección 0). Se cerraba la RomFS antes que la fuente de la interfaz, que es
+un archivo de la RomFS. Encontrado al probar el forwarder; corregido y comprobado en
+Ryujinx.
 
 ## Pruebas en consola real
 
@@ -341,3 +394,5 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
   audio del juego (ver "Audio de los mods"). Sin confirmar en consola.
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.
+* Icono del menú HOME: necesita `prod.keys` de la consola (Lockpick_RCM) y sigpatches.
+  El registro en el sistema no se ha podido probar fuera de una consola.
