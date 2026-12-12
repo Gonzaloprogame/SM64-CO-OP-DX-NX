@@ -11,10 +11,10 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
 | 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
-| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch). Unirse a una sala con un mod que no estaba en la caché cerraba el juego (0.2.1/0.2.2): corregido en la 0.2.3, verificado con una prueba en emulador, pendiente de consola | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
+| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch). Unirse a una sala con un mod que no estaba en la caché cerraba el juego (0.2.1/0.2.2): corregido en la 0.2.3 y **confirmado en consola** (se une a una sala con el mod "Speedrun Timer Reworked", el mod funciona y juega con otro jugador en el mismo nivel) | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
-| 7. Optimización | No implementado | Objetivo 30 FPS; sin medidas hasta tener hardware. No se ha tocado el reloj de la CPU/GPU |
+| 7. Optimización | No implementado | Objetivo 30 FPS. Primera medida en consola (0.2.3): 30 FPS en el exterior del castillo, 2 jugadores en línea, pantalla de la consola. Falta medir Bob-omb Battlefield con 4 jugadores y en dock. No se ha tocado el reloj de la CPU/GPU |
 | 8. Instalador | Verificado (lógica) / Pendiente de hardware (interfaz) | 168 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
 | 9. Pruebas | En curso (host: instalador, shaders GLES; emulador: red directa y CoopNet) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
@@ -63,6 +63,10 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   estaba en la caché de mods (en la captura, "Uniéndose" y el mod "Speedrun Timer
   Reworked"), no al salir. Ver "Fallo al unirse a una sala con mods" abajo; corregido en
   la 0.2.3.
+* Octava prueba (0.2.3): foto de la consola en una partida en línea: la Switch se ha unido
+  a una sala con el mod "Speedrun Timer Reworked" (se ven su cronómetro y su mejor
+  tiempo), hay otro jugador en el mismo nivel con su nombre encima y el contador marca
+  30 FPS en el exterior del castillo. Confirma la corrección de la séptima prueba.
 * Antes de tener el informe se revisó el camino de salida, sin encontrar fallos (sigue
   siendo válido):
   * CoopNet al salir: el cliente se destruye en el frame siguiente (`coopnet_update`),
@@ -169,8 +173,8 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   * El juego 0.2.3 enlaza todas las llamadas a `stat` del juego a través del envoltorio
     (0 llamadas directas; `fs_sys_get_modified_time` llama a `__wrap_stat`) y arranca en
     Ryujinx como antes.
-  * No probado: unirse de verdad a una sala con mods. Hace falta la ROM para pasar del
-    menú y en este entorno no la hay. Pendiente de confirmar en consola.
+  * Unirse de verdad a una sala con mods no se puede probar aquí (hace falta la ROM para
+    pasar del menú). **Confirmado en consola** con la 0.2.3 (octava prueba).
 
 ## Informe de fallos (0.2.2)
 
@@ -268,10 +272,10 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
 
 ## Limitaciones conocidas
 
-* En consola se ha probado el juego hasta jugar (gráficos, audio, controles); el
-  juego en línea funciona según el usuario (0.2.1), sin detalle aún de los modos
-  probados; la imagen con antialiasing de la 0.2.1 no está confirmada (el arranque con
-  el antialiasing guardado sí: llega al menú).
+* En consola se ha probado el juego hasta jugar (gráficos, audio, controles) y en línea
+  uniéndose a una sala con un mod (0.2.3). Sin confirmar todavía: alojar en la Switch,
+  la conexión directa por IP y dos Switch juntas; la imagen con antialiasing (el
+  arranque con el antialiasing guardado sí está confirmado).
 * Antialiasing: máximo 4x. El 2x no se ha podido comprobar (el emulador lo dibuja mal).
 * Audio propio de los mods (sonidos y música cargados desde Lua con miniaudio): no suena
   en la Switch, porque miniaudio no tiene backend para la consola y usa el nulo. El audio
