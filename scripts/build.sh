@@ -46,6 +46,11 @@ build_deps() {
 
 build_game() {
     prepare_tree
+    # Port version for the game's log and crash reports; rewritten only when it changes so
+    # make rebuilds what includes it.
+    local vh="${OUT}/src/src/pc/switch/switch_version.h"
+    local vline="#define SWITCH_PORT_VERSION \"${PORT_VERSION}\""
+    [ "$(cat "${vh}" 2>/dev/null)" = "${vline}" ] || echo "${vline}" > "${vh}"
     [ -f "${OUT}/deps/lib/liblua53.a" ] || build_deps
     make -C "${OUT}/src" TARGET_SWITCH=1 SWITCH_DEPS="${OUT}/deps" \
         SWITCH_ICON="${ROOT}/port/assets/icon.jpg" -j"${JOBS}" ${MAKEFLAGS_EXTRA:-}

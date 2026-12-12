@@ -83,6 +83,15 @@ archivo, ver abajo). Si el error sigue con la 0.2.1, envía `log.txt`.
 Pasa en el emulador Ryujinx; en la consola no se ha comprobado. Usa 4x o desactívalo
 (*Options → Display → Anti-aliasing*, y reinicia el juego) y avísanos con `log.txt`.
 
+**"Se ha cerrado el programa a causa de un error" mientras juegas**
+Es un fallo dentro del juego. Envía:
+1. Qué estabas haciendo justo antes (menú, nivel, partida en línea, al salir, …).
+2. `/switch/sm64coopdx/user/log.txt`. Desde la 0.2.2 incluye un bloque `=== CRASH ===`
+   con el punto exacto del fallo. Copia el archivo antes de volver a abrir el juego:
+   cada arranque lo sobrescribe.
+3. Con la 0.2.1 o anteriores, el archivo más reciente de `/atmosphere/crash_reports/`
+   (también sirve con la 0.2.2, pero aporta menos).
+
 **"Se ha cerrado el programa a causa de un error" al arrancar el juego**
 Si en `/switch/sm64coopdx/user/` hay un `baserom.us.z64` de 0 bytes, lo dejó la versión
 0.1.0 anterior a la corrección. Actualiza el juego; la versión corregida lo sustituye

@@ -29,6 +29,14 @@ no desde el álbum.
       Homebrew Menu y envía `sdmc:/egltest.txt` (y `egltest_*.ppm`); la última línea debe
       ser `RESULT PASS`.
 
+## Informe de fallos
+- [ ] `bash port/tests/crash/build.sh`. Copia `crashtest.nro` a `/switch/` y crea un
+      archivo vacío `sdmc:/crashtest_real.txt`. Al abrirlo, el programa falla a propósito
+      y el sistema lo cierra. `sdmc:/crashtest.txt` debe tener **dos** bloques
+      `=== CRASH ===`: el simulado y el real (PC en `level3`, FAR `0x0`). Traducción:
+      `python3 scripts/symbolize.py crashtest.txt build/crash-test/crashtest.elf`.
+      Borra después `crashtest_real.txt`.
+
 ## Audio
 - [ ] Música y efectos sin cortes en el menú y en Bob-omb Battlefield.
 - [ ] Voces personalizadas (Luigi/Toad/Wario) suenan.

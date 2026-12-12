@@ -42,6 +42,8 @@ make -C port/tests/shaders                    # shaders GLES 2 del renderizador 
 bash port/tests/net/build.sh                  # nettest.nro: conexión directa (con port/tests/net/peer.py)
 bash port/tests/net/build.sh coopnet          # coopnettest.nro: CoopNet (con port/tests/net/coopnet_peer.sh)
 bash port/tests/gfx/build.sh                  # egltest.nro: ventana EGL y antialiasing (framebuffer MSAA)
+bash port/tests/crash/build.sh                # crashtest.nro: informe de fallos en el log
+python3 scripts/symbolize.py log.txt build/src/build/us_pc/sm64coopdx.elf   # direcciones de un fallo -> funciones
 python3 scripts/verify_nro.py build/game/sm64coopdx.nro
 python3 scripts/verify_nro.py --payload build/installer/sm64coopdx-installer.nro
 ```

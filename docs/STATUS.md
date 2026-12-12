@@ -55,6 +55,13 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 * Sexta prueba (0.2.1): el usuario informa de que el juego en línea "parece que
   funciona". Pendiente de saber qué modos se probaron (CoopNet o conexión directa,
   anfitrión o unirse, con PC o con otra Switch) y de recibir `log.txt`.
+* Séptima prueba (0.2.1): la pantalla genérica del sistema "Se ha cerrado el programa
+  a causa de un error" (un fallo de memoria o similar en el código, no el error propio
+  del juego). Sin más datos todavía: falta saber en qué momento ocurrió, `log.txt` y el
+  informe de Atmosphère (`/atmosphere/crash_reports/`), que se puede traducir a funciones
+  con `scripts/symbolize.py` y el `.elf` de la 0.2.1 (guardado, build ID `df219df9…`).
+  Hasta la 0.2.1 el juego no dejaba nada en `log.txt` al fallar así: la 0.2.2 añade un
+  informe de fallo (ver "Informe de fallos" abajo).
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
@@ -104,6 +111,33 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   * Con 2x la imagen sale comprimida a la mitad del ancho en Ryujinx. Es el mismo
     problema del emulador al resolver 2x y 8x (4x sale bien). En la consola no se ha
     probado; si pasa, el menú sigue visible para cambiarlo.
+
+## Informe de fallos (0.2.2)
+
+* `port/overlay/src/pc/switch/switch_crash.c`: manejador de excepciones de libnx
+  (`__libnx_exception_handler`, con una pila propia de 32 KB). Si un hilo del juego
+  falla (acceso a memoria inválido, instrucción no definida, …), escribe en `log.txt` el
+  tipo de excepción, el hilo, PC/LR/SP/FP, la dirección accedida (FAR), los registros
+  X0–X28, la cadena de marcos (backtrace) y las direcciones de código que hay cerca del
+  puntero de pila. Después el sistema cierra el programa como antes.
+* Escribe sin stdio, malloc ni cerrojos (el fallo puede ocurrir con ellos tomados) y
+  hace `fsync` al terminar. Las direcciones salen como `sm64coopdx + 0x<offset>`, el
+  mismo formato que Atmosphère.
+* `scripts/symbolize.py <log.txt|informe de Atmosphère> <sm64coopdx.elf>` traduce esas
+  direcciones a función, archivo y línea. Hace falta el `.elf` exacto de la versión que
+  falló: se guardan en `build/symbols/` (no van en el repositorio por tamaño: ~100 MB).
+  * 0.2.1: build ID `df219df9066a998c623b971f95e8c2ae0733cf89`.
+  * 0.2.2: build ID `1343fc2103e1981417d2de9bf6eb596f1de64dfc`.
+* `log.txt` empieza ahora con la versión: `sm64coopdx v1.5.1, Switch port 0.2.2`.
+* Verificación (`port/tests/crash`, en Ryujinx): con los registros de una cadena de
+  llamadas conocida, el informe se escribe completo y `symbolize.py` da
+  `level3 → level2 → level1 → main` con las líneas correctas. El camino real
+  (kernel → hbloader → libnx → manejador) no se puede probar en Ryujinx, que detiene la
+  emulación en el fallo ("Invalid memory access") sin pasarlo al programa. Se prueba en la
+  consola con `crashtest.nro` y el archivo `sdmc:/crashtest_real.txt`.
+* Efecto secundario: con el manejador, el informe de Atmosphère de un fallo de la 0.2.2
+  muestra el final del manejador y no el punto del fallo. El informe útil es el de
+  `log.txt`.
 
 ## Red: causas encontradas y verificación
 
@@ -167,6 +201,7 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
   (`deps/patches`, ver "Red" arriba); errores de red siempre registrados.
 * Vídeo: antialiasing con un framebuffer multisample en lugar de una ventana
   multisample, máximo 4x (ver "Vídeo" arriba).
+* Añadido: informe de fallos en `log.txt` (ver "Informe de fallos" arriba).
 
 ## Limitaciones conocidas
 
