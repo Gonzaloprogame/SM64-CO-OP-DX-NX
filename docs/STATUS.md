@@ -11,7 +11,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
 | 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
-| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; pendiente de confirmar en consola | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
+| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch) | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS; sin medidas hasta tener hardware. No se ha tocado el reloj de la CPU/GPU |
@@ -51,7 +51,10 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   causa encontrada que da este error, y no depende de los cambios de red de la 0.2.0.
   Corregido en la 0.2.1 (ver "Vídeo" abajo). Confirmado en consola: con la 0.2.1 y la
   misma configuración el juego arranca y llega al menú. Falta confirmar que el
-  antialiasing se ve bien (4x y 2x) y el juego en línea.
+  antialiasing se ve bien (4x y 2x).
+* Sexta prueba (0.2.1): el usuario informa de que el juego en línea "parece que
+  funciona". Pendiente de saber qué modos se probaron (CoopNet o conexión directa,
+  anfitrión o unirse, con PC o con otra Switch) y de recibir `log.txt`.
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
@@ -168,8 +171,9 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
 ## Limitaciones conocidas
 
 * En consola se ha probado el juego hasta jugar (gráficos, audio, controles); el
-  juego en línea corregido y la imagen con antialiasing de la 0.2.1 aún no (el arranque
-  con el antialiasing guardado sí: llega al menú).
+  juego en línea funciona según el usuario (0.2.1), sin detalle aún de los modos
+  probados; la imagen con antialiasing de la 0.2.1 no está confirmada (el arranque con
+  el antialiasing guardado sí: llega al menú).
 * Antialiasing: máximo 4x. El 2x no se ha podido comprobar (el emulador lo dibuja mal).
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.
