@@ -34,6 +34,15 @@ no desde el álbum.
 - [ ] Los campos de texto del menú (nombre, IP) abren el teclado.
 
 ## Multijugador
+Antes de probar el juego, las pruebas de red sin ROM (los `.nro` de `build/net-test`,
+ver README) dicen si la red de la consola se comporta como en el emulador:
+- [ ] `nettest.nro` con `python3 port/tests/net/peer.py <IP de la Switch>` en un PC de la
+      misma red (copia `nettest_peer.txt` con `<IP del PC> <nombre del PC>` a la raíz de
+      la SD): `sdmc:/nettest.txt` termina en `RESULT: PASS`.
+- [ ] `coopnettest.nro` con `bash port/tests/net/coopnet_peer.sh` en el PC
+      (`coopnettest_server.txt` en la SD con la IP del PC): `RESULT: PASS`.
+
+En el juego:
 - [ ] Alojar partida (Direct, puerto 7777) en la Switch; un PC se une por IP.
 - [ ] Unirse desde la Switch a un anfitrión en PC.
 - [ ] Dos Switch en la misma red.

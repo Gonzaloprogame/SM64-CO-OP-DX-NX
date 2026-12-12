@@ -42,6 +42,14 @@ grandes. Si ocurre en modo título, envía `log.txt`.
 * Comprueba que la Switch tiene conexión (Configuración del sistema → Internet).
 * El modo avión o una red con aislamiento de clientes (Wi-Fi de invitados) bloquea la
   conexión local.
+* La Switch solo usa IPv4. Para unirte a una Switch desde un PC, o a un PC desde la
+  Switch, escribe la dirección IPv4 (por ejemplo `192.168.1.20`), no una IPv6.
+* Versiones 0.1.x del port: el juego en línea no funcionaba en la Switch (ni conexión
+  directa ni CoopNet). Actualiza con el instalador.
+* Si sigue fallando, envía `/switch/sm64coopdx/user/log.txt`: los errores de red se
+  escriben ahí siempre (líneas `[ERROR]` de `socket.c`, `coopnet.c`, `client.cpp`, y
+  avisos de libjuice como `WARN`). Indica también el modo (CoopNet o conexión directa),
+  si alojabas o te unías y si el otro jugador estaba en PC o en Switch.
 
 **Me desconecto al escribir en el chat**
 Mientras el teclado del sistema está abierto, el juego se detiene. Si tardas mucho en

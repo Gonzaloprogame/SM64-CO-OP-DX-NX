@@ -58,6 +58,14 @@ build_installer() {
     # The installer carries the game: stage the game files and their manifest into its RomFS.
     "${ROOT}/scripts/stage_payload.sh" "${OUT}/src/build/us_pc" "${OUT}/installer-romfs" "${VERSION}" "${PORT_VERSION}"
     rm -f "${ROOT}/installer/sm64coopdx-installer.nro" # RomFS changes are not tracked by make
+    # Neither are version changes (compiled into the code and the NACP): rebuild on a change.
+    local stamp="${ROOT}/installer/build/.versions"
+    if [ "$(cat "${stamp}" 2>/dev/null)" != "${VERSION} ${PORT_VERSION}" ]; then
+        rm -rf "${ROOT}/installer/build" "${ROOT}/installer/sm64coopdx-installer.elf" \
+               "${ROOT}/installer/sm64coopdx-installer.nacp"
+    fi
+    mkdir -p "${ROOT}/installer/build"
+    echo "${VERSION} ${PORT_VERSION}" > "${stamp}"
     make -C "${ROOT}/installer" -j"${JOBS}" GAME_VERSION="${VERSION}" PORT_VERSION="${PORT_VERSION}" \
         ROMFS="${OUT}/installer-romfs"
     mkdir -p "${OUT}/installer"

@@ -10,13 +10,13 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 2. Arquitectura | Verificado | upstream fijado (v1.5.1, `8cd6e59`) + `port/overlay` + `port/patches` |
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
-| 5. Controles/gráficos | Gráficos: confirmado en consola (menú y nivel de fondo). Controles, dock y audio: pendientes | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3 |
-| 6. Multijugador en red | Pendiente de hardware | Sockets UDP directos (libnx BSD sockets) y CoopNet (libjuice parcheado: sin `pipe()`/`ifaddrs`) compilados |
+| 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online") | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3 |
+| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; pendiente de confirmar en consola | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS; sin medidas hasta tener hardware. No se ha tocado el reloj de la CPU/GPU |
 | 8. Instalador | Verificado (lógica) / Pendiente de hardware (interfaz) | 168 comprobaciones del núcleo (ROM, hashes, manifiesto, instalar/actualizar/reparar/desinstalar) pasan en el host con ASan/UBSan; el `.nro` compila sin avisos y `verify_nro.py --payload` comprueba el SHA-1 de los 413 archivos embebidos |
-| 9. Pruebas | En curso (pruebas de host: instalador, shaders GLES) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
+| 9. Pruebas | En curso (host: instalador, shaders GLES; emulador: red directa y CoopNet) | Checklist en `docs/TESTING.md` para ejecutar en hardware |
 | 10. Distribución | Verificado | `scripts/build.sh package` genera los ZIP y `SHA256SUMS.txt` |
 
 ## Pruebas en consola real
@@ -42,6 +42,9 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   Switch; reproduce exactamente el error de la consola). Confirmado en consola: el juego
   llega al menú principal, con el nivel del castillo renderizado de fondo y la interfaz
   DJUI (selección de idioma) visible, incluidos caracteres japoneses.
+* Cuarta prueba: controles, audio y el resto funcionan; el juego en línea no. Causas
+  encontradas (ver "Red" más abajo); corregidas en la 0.2.0, pendiente de confirmar en
+  consola.
 
 ## Pruebas en emulador (Ryujinx 1.4.0, renderizado por software)
 
@@ -60,6 +63,53 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   diálogo de desinstalar empezaba en una opción destructiva y daba la vuelta, y
   el desinstalador llamaba a `rmdir` sobre carpetas no vacías (Ryujinx fallaba).
 
+## Red: causas encontradas y verificación
+
+Conexión directa (IP y puerto):
+
+* `src/pc/network/socket` solo crea sockets IPv6 de doble pila (`AF_INET6`). La Switch
+  no tiene IPv6: `socket()` falla con `EAFNOSUPPORT` y no se podía ni alojar ni unirse.
+  Ahora usa IPv4 en la Switch. Los PC conservan sus sockets de doble pila y ven la
+  Switch como un par IPv4 (dirección IPv4 mapeada), así que pueden jugar juntos.
+* En la Switch, un `recvfrom()` que falla (el `EWOULDBLOCK` que termina cada bucle de
+  recepción) reescribe la dirección que recibe (`sin_len` pasa a 0). Esa dirección es
+  la del último remitente que el juego sigue usando y compara con `memcmp`, así que ya
+  no se reconocía a un jugador por su dirección. Ahora se recibe en una variable local.
+* Prueba: `port/tests/net/nettest.nro` enlaza el módulo de red real del juego y habla
+  con `peer.py` en el PC. En Ryujinx, el código original falla (3 comprobaciones,
+  `EAFNOSUPPORT`). El corregido pasa todas: alojar, reconocer al jugador 1 por su
+  dirección, unirse por IPv4 y por nombre de host.
+
+CoopNet (salas en línea y conexión P2P):
+
+* Cliente de salas (libcoopnet):
+  * Un `connect()` no bloqueante en curso puede volver como `EAGAIN` en lugar de
+    `EINPROGRESS`: se trata igual. Tras `select()` se comprueba `SO_ERROR`.
+  * Ya no se limita el `recv()` con `FIONREAD`: en las pilas de red BSD (macOS, la
+    Switch) un `recv()` de 0 bytes devuelve 0, que se interpretaba como "conexión
+    cerrada".
+  * No se pasa `MSG_NOSIGNAL`.
+* P2P (libjuice):
+  * El hilo de `poll()` moría con `EBADF` porque las entradas vacías (fd -1) llegaban
+    al servicio de sockets; ahora solo se le pasan sockets válidos.
+  * El aviso para despertar ese hilo era un datagrama de 0 bytes; ahora es de 1 byte y
+    la espera máxima es de 10 ms (antes había bloqueos de hasta 60 s).
+  * Las IPv4 numéricas (candidatos ICE) se convierten sin el servicio de resolución
+    del sistema, y nunca se envía a una dirección vacía.
+  * Modo no bloqueante con `fcntl`, sockets solo IPv4.
+* Al salir del juego se libera el cliente CoopNet antes de cerrar los sockets. Antes, el
+  hilo de libjuice podía seguir vivo y acceder a memoria liberada.
+* Errores de red siempre en `user/log.txt` (antes solo con la depuración activada).
+* Prueba: `port/tests/net/coopnettest.nro` (libcoopnet.a/libjuice.a del juego) contra un
+  servidor CoopNet y un cliente compilados en el PC desde `deps/coopnet`. En Ryujinx
+  pasa todo: conexión al servidor, lista de salas, entrar en la sala, conexión P2P,
+  datos en ambos sentidos, 20 s conectado y cierre limpio.
+* Límites de esta prueba: un emulador traduce los sockets a los del PC (Linux), así que
+  no reproduce todos los comportamientos de la consola. Varias correcciones vienen de
+  diferencias del emulador; son inocuas en la consola, pero hasta probar en consola no
+  hay confirmación. Tampoco se ha probado STUN/NAT entre redes distintas: aquí el STUN
+  de Google no es accesible y los dos extremos estaban en la misma máquina.
+
 ## Cambios respecto al original (resumen)
 
 Todos los cambios al código de sm64coopdx están en `port/patches/sm64coopdx/` (un
@@ -71,10 +121,12 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
   sigue al último mando usado; mensaje de "falta la ROM" adaptado a la SD.
 * Añadido: inicialización de libnx (sockets, registro en `user/log.txt`, aviso en
   modo applet, error del sistema en errores fatales).
+* Red: sockets IPv4 en la conexión directa; correcciones de libcoopnet y libjuice
+  (`deps/patches`, ver "Red" arriba); errores de red siempre registrados.
 
 ## Limitaciones conocidas
 
-* No se ha ejecutado nada en hardware: cualquier fallo en tiempo de ejecución
-  (render, audio, memoria) está sin descubrir.
+* En consola se ha probado el juego hasta jugar (gráficos, audio, controles); el
+  juego en línea corregido aún no.
 * El modo applet (abrir desde el álbum) da muy poca memoria; se avisa en pantalla.
 * Un solo jugador por consola hasta la fase 6b.

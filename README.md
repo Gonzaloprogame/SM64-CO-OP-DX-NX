@@ -39,6 +39,8 @@ scripts/build.sh package    # build/dist/*.zip + SHA256SUMS.txt
 ```sh
 make -C installer/tests                       # núcleo del instalador (ASan/UBSan)
 make -C port/tests/shaders                    # shaders GLES 2 del renderizador (Mesa + glslang)
+bash port/tests/net/build.sh                  # nettest.nro: conexión directa (con port/tests/net/peer.py)
+bash port/tests/net/build.sh coopnet          # coopnettest.nro: CoopNet (con port/tests/net/coopnet_peer.sh)
 python3 scripts/verify_nro.py build/game/sm64coopdx.nro
 python3 scripts/verify_nro.py --payload build/installer/sm64coopdx-installer.nro
 ```
