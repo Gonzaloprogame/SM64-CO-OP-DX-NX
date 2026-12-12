@@ -65,6 +65,13 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   * CoopNet al salir: el cliente se destruye en el frame siguiente (`coopnet_update`),
     lo que cierra los agentes de libjuice y su hilo. Todas las llamadas a callbacks del
     juego comprueban NULL, y este camino ya pasaba en `coopnettest` (Ryujinx).
+  * CoopNet como anfitrión (lo que hacía el usuario): `coopnettest` tiene ahora un modo
+    "host" que reproduce la salida del juego: avisar de que se va,
+    `ns_coopnet_shutdown` (con los callbacks a NULL) y `network_update_coopnet` en cada
+    frame. Después vuelve a alojar. En Ryujinx pasa entero, sin fallos y con dos sesiones
+    seguidas: el PC se une, hay datos en los dos sentidos, recibe "leaving" y el cliente
+    de la Switch se destruye. La causa debe de estar en otra parte de `network_shutdown`
+    (Lua, mods, DynOS…) o en algo que el emulador no reproduce.
   * Conexión directa: solo cierra el socket.
   * Audio de mods (miniaudio, lo usa p. ej. el modo Arena): en la Switch solo existe el
     backend nulo. Iniciar y parar el motor tres veces seguidas funciona en Ryujinx, así

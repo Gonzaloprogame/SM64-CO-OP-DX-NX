@@ -56,6 +56,9 @@ ver README) dicen si la red de la consola se comporta como en el emulador:
       la SD): `sdmc:/nettest.txt` termina en `RESULT: PASS`.
 - [ ] `coopnettest.nro` con `bash port/tests/net/coopnet_peer.sh` en el PC
       (`coopnettest_server.txt` en la SD con la IP del PC): `RESULT: PASS`.
+- [ ] Igual como anfitrión: `coopnettest_server.txt` = `<IP del PC> 34197 host` y en el PC
+      `bash port/tests/net/coopnet_peer.sh 230 join`. La Switch crea la sala, sale como lo
+      hace el juego y vuelve a alojar: `RESULT: PASS`.
 
 En el juego:
 - [ ] Alojar partida (Direct, puerto 7777) en la Switch; un PC se une por IP.
