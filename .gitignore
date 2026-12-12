@@ -3,3 +3,9 @@ build/
 *.elf
 *.nacp
 installer/build/
+# HOME menu forwarder build outputs
+port/forwarder/build/
+port/forwarder/*.nso
+port/forwarder/*.npdm
+*.nsp
+*.nca

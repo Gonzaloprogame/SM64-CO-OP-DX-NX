@@ -476,7 +476,10 @@ int main(int argc, char *argv[]) {
     if (S.screen == SCREEN_PROGRESS) { task_free(&S.task); appletEndBlockingHomeButton(); }
     manifest_free(&S.payload);
     manifest_free(&S.installed);
-    romfsExit();
+    // The UI font is an open file in the RomFS: close it before the RomFS goes away.
+    // (In the other order, closing it called the removed RomFS device: a NULL function
+    // pointer, so leaving the installer with + or Exit crashed.)
     ui_shutdown();
+    romfsExit();
     return 0;
 }
