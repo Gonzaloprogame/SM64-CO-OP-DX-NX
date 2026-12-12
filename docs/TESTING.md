@@ -36,6 +36,9 @@ no desde el álbum.
       `=== CRASH ===`: el simulado y el real (PC en `level3`, FAR `0x0`). Traducción:
       `python3 scripts/symbolize.py crashtest.txt build/crash-test/crashtest.elf`.
       Borra después `crashtest_real.txt`.
+- [ ] Rutas NULL: `bash port/tests/libc/build.sh`, abre `libctest.nro`: `sdmc:/libctest.txt`
+      termina en `RESULT: PASS`. (`libctest_nowrap.nro` es la versión sin corrección:
+      debe cerrarse con el error del sistema, como la 0.2.1 al unirse a una sala con mods.)
 
 ## Audio
 - [ ] Música y efectos sin cortes en el menú y en Bob-omb Battlefield.
@@ -65,6 +68,11 @@ En el juego:
 - [ ] Unirse desde la Switch a un anfitrión en PC.
 - [ ] Dos Switch en la misma red.
 - [ ] CoopNet: alojar y unirse por lobby.
+- [ ] Unirse (CoopNet o Direct) a una sala con un mod que **no** tengas descargado
+      (p. ej. "Speedrun Timer Reworked"): se descarga, entras en la partida sin que se
+      cierre y al volver a entrar el mod sale de la caché (no se descarga otra vez).
+      `log.txt` tendrá una línea `stat() got a NULL path` por archivo del mod (es el caso
+      corregido); envía el log si aparecen otras funciones.
 - [ ] 4 jugadores en el mismo nivel: anota FPS y si hay tirones.
 
 ## Rendimiento (anota FPS medidos)

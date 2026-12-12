@@ -11,7 +11,7 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
 | 3. Entorno | Verificado | `scripts/build.sh` compila en Docker (`devkitpro/devkita64`). Lua 5.3, libjuice 1.6.2 y coopnet compilan para AArch64 con parches propios en `deps/patches` |
 | 4. Motor | Verificado (compila y enlaza) / Pendiente de hardware (ejecución) | `sm64coopdx.nro` (~58 MB) sin símbolos sin resolver; `scripts/verify_nro.py` valida la cabecera, el NACP y el icono |
 | 5. Controles/gráficos | Confirmado en consola: gráficos, controles y audio ("funciona todo excepto el online"). Arranque con antialiasing guardado: corregido en 0.2.1, confirmado en consola. Imagen con antialiasing: verificada en emulador, pendiente de consola | GLES2 vía Mesa/EGL, pantalla completa al tamaño de la pantalla, mando activo = el último que pulsa un botón, teclado del sistema (swkbd) en los campos de texto, chat en R3. Antialiasing (MSAA) con un framebuffer propio, hasta 4x (ver "Vídeo" abajo) |
-| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch) | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
+| 6. Multijugador en red | No funcionaba en consola (0.1.x). Corregido y verificado en emulador; con la 0.2.1 el usuario informa de que funciona en consola (falta detallar modos: CoopNet/directa, anfitrión/unirse, PC/Switch). Unirse a una sala con un mod que no estaba en la caché cerraba el juego (0.2.1/0.2.2): corregido en la 0.2.3, verificado con una prueba en emulador, pendiente de consola | Conexión directa: sockets IPv4 (la Switch no tiene IPv6). CoopNet: varias correcciones en libcoopnet/libjuice. Pruebas `port/tests/net` con el código de red real (ver abajo) |
 | 6. Inalámbrico local (LDN) | No implementado | Investigado: LDN da direcciones IPv4 utilizables con sockets; falta el transporte |
 | 6b. Cooperativo en la misma consola | No implementado | El motor solo admite un jugador local por instancia; requiere cambios en el motor y el protocolo (ver FEASIBILITY §5) |
 | 7. Optimización | No implementado | Objetivo 30 FPS; sin medidas hasta tener hardware. No se ha tocado el reloj de la CPU/GPU |
@@ -57,11 +57,14 @@ ejecutado en una Switch ni en un emulador. **No implementado** = aún no existe.
   anfitrión o unirse, con PC o con otra Switch) y de recibir `log.txt`.
 * Séptima prueba (0.2.1): la pantalla genérica del sistema "Se ha cerrado el programa
   a causa de un error" (un fallo de memoria o similar en el código, no el error propio
-  del juego) **al salir de una partida en línea**. Falta el informe: `log.txt` (0.2.2) o
-  el de Atmosphère (`/atmosphere/crash_reports/`, 0.2.1), que se traduce a funciones con
-  `scripts/symbolize.py` y el `.elf` guardado (0.2.1: build ID `df219df9…`). Hasta la
-  0.2.1 el juego no dejaba nada en `log.txt` al fallar así: la 0.2.2 añade un informe de
-  fallo (ver "Informe de fallos" abajo). Revisado mientras tanto, sin encontrar la causa:
+  del juego). El usuario lo describió como "al salir de una partida en línea" (CoopNet,
+  alojando él). **Causa encontrada** con el informe de Atmosphère y una captura del
+  último frame: el fallo ocurre al **unirse** a una sala de CoopNet con un mod que no
+  estaba en la caché de mods (en la captura, "Uniéndose" y el mod "Speedrun Timer
+  Reworked"), no al salir. Ver "Fallo al unirse a una sala con mods" abajo; corregido en
+  la 0.2.3.
+* Antes de tener el informe se revisó el camino de salida, sin encontrar fallos (sigue
+  siendo válido):
   * CoopNet al salir: el cliente se destruye en el frame siguiente (`coopnet_update`),
     lo que cierra los agentes de libjuice y su hilo. Todas las llamadas a callbacks del
     juego comprueban NULL, y este camino ya pasaba en `coopnettest` (Ryujinx).
@@ -127,6 +130,48 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
     problema del emulador al resolver 2x y 8x (4x sale bien). En la consola no se ha
     probado; si pasa, el menú sigue visible para cambiarlo.
 
+## Fallo al unirse a una sala con mods (0.2.3)
+
+* Informe de Atmosphère de la séptima prueba (build ID `df219df9…`, la 0.2.1),
+  traducido con `scripts/symbolize.py`:
+  `strchr` ← `FindDevice` ← `_stat_r` ← `fs_sys_get_modified_time` (fs.c:369) ←
+  `mod_activate` (mod.c:156) ← `mods_activate` ← `network_receive_join` ←
+  `coopnet_on_receive` ← `coopnet_update` ← `network_update` ← `produce_one_frame`.
+  Lectura en la dirección 0 con X0 = 0 (la ruta) y X1 = 0x3a (`':'`).
+* Causa, en el código original de sm64coopdx: al terminar de descargar los mods de la
+  sala, `mod_activate()` pide la fecha de cada archivo (`fs_sys_get_modified_time`)
+  **antes** de que `mod_cache_add()` le asigne la ruta (`file->cachedPath`). Para un mod
+  recién descargado que se guarda en la caché, la ruta aún es NULL y se llama a
+  `stat(NULL)`. En Linux, glibc devuelve -1 (EFAULT) y la fecha queda en 0; en Windows
+  `GetFileAttributesExA(NULL)` también falla sin más. En la Switch, newlib busca el
+  dispositivo de la ruta (`sdmc:`, …) con `strchr(ruta, ':')` y el programa se cae.
+* A quién afecta: a quien **se une** a una sala con al menos un mod que no tenga en la
+  caché. Al anfitrión no (sus mods locales tienen la ruta desde que se cargan) ni a las
+  salas sin mods (por eso el juego en línea "funcionaba"). Se repetía en cada intento:
+  el fallo llega antes de guardar el mod en la caché, así que se volvía a descargar.
+* Corrección (`port/overlay/src/pc/switch/switch_libc_compat.c` y `Makefile.patch`): el
+  juego se enlaza con `-Wl,--wrap` para `stat`, `fopen`, `open`, `opendir`, `mkdir`,
+  `rmdir`, `remove`, `unlink`, `rename`, `access` y `chdir`. Con una ruta NULL
+  devuelven el mismo error que glibc (-1 o NULL, `errno` = EFAULT); cualquier otra ruta
+  pasa sin cambios a newlib. Así el juego se comporta como en Linux en este caso y en
+  cualquier otro sitio que dependa de lo mismo, sin tocar los archivos originales. Las
+  primeras 16 rutas NULL se anotan en `log.txt` con la dirección de quien llamó
+  (`switch: stat() got a NULL path, … (call from sm64coopdx + 0x…)`), para poder
+  encontrarlas con `symbolize.py`.
+* Verificación (`port/tests/libc`, en Ryujinx):
+  * `libctest_nowrap.nro` (sin la corrección) llama a `stat(NULL)` como la 0.2.1 y falla
+    igual que en la consola: PC en `strchr`, LR en `FindDevice`, X0 = 0, X1 = 0x3a.
+  * `libctest.nro` (con la corrección): 34 comprobaciones, 0 fallos. Las 11 funciones
+    con ruta NULL devuelven el error de glibc; `fs_sys_get_modified_time(NULL)` devuelve
+    0; con rutas reales todo sigue funcionando (crear carpeta, escribir, `stat`,
+    `access`, leer, renombrar, listar, borrar). Las direcciones anotadas en el registro
+    se traducen a las líneas correctas del test.
+  * El juego 0.2.3 enlaza todas las llamadas a `stat` del juego a través del envoltorio
+    (0 llamadas directas; `fs_sys_get_modified_time` llama a `__wrap_stat`) y arranca en
+    Ryujinx como antes.
+  * No probado: unirse de verdad a una sala con mods. Hace falta la ROM para pasar del
+    menú y en este entorno no la hay. Pendiente de confirmar en consola.
+
 ## Informe de fallos (0.2.2)
 
 * `port/overlay/src/pc/switch/switch_crash.c`: manejador de excepciones de libnx
@@ -143,6 +188,7 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
   falló: se guardan en `build/symbols/` (no van en el repositorio por tamaño: ~100 MB).
   * 0.2.1: build ID `df219df9066a998c623b971f95e8c2ae0733cf89`.
   * 0.2.2: build ID `1343fc2103e1981417d2de9bf6eb596f1de64dfc`.
+  * 0.2.3: build ID `82f57e55b636e3c547c2e87fd587badb35f04dff`.
 * `log.txt` empieza ahora con la versión: `sm64coopdx v1.5.1, Switch port 0.2.2`.
 * Verificación (`port/tests/crash`, en Ryujinx): con los registros de una cadena de
   llamadas conocida, el informe se escribe completo y `symbolize.py` da
@@ -217,6 +263,8 @@ parche por archivo, todo bajo `TARGET_SWITCH`) y `port/overlay/src/pc/switch/`.
 * Vídeo: antialiasing con un framebuffer multisample en lugar de una ventana
   multisample, máximo 4x (ver "Vídeo" arriba).
 * Añadido: informe de fallos en `log.txt` (ver "Informe de fallos" arriba).
+* Añadido: rutas NULL en las funciones de archivos devuelven el error de glibc en lugar
+  de cerrar el juego (ver "Fallo al unirse a una sala con mods" arriba).
 
 ## Limitaciones conocidas
 

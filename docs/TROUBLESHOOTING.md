@@ -83,6 +83,11 @@ archivo, ver abajo). Si el error sigue con la 0.2.1, envía `log.txt`.
 Pasa en el emulador Ryujinx; en la consola no se ha comprobado. Usa 4x o desactívalo
 (*Options → Display → Anti-aliasing*, y reinicia el juego) y avísanos con `log.txt`.
 
+**"Se ha cerrado el programa a causa de un error" al unirte a una sala con mods**
+Pasaba en la 0.2.1 y la 0.2.2 al unirse a una sala (CoopNet o IP) con algún mod que no
+tuvieras ya descargado: el juego se cerraba al terminar la descarga, en la pantalla
+"Uniéndose", y volvía a pasar en cada intento. Actualiza a la 0.2.3 o posterior.
+
 **"Se ha cerrado el programa a causa de un error" mientras juegas**
 Es un fallo dentro del juego. Envía:
 1. Qué estabas haciendo justo antes (menú, nivel, partida en línea, al salir, …).
