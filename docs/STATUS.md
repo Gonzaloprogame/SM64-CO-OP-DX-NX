@@ -206,7 +206,7 @@ Ryujinx necesita un `prod.keys` para arrancar; con un archivo vacío carga homeb
 * Verificación (`port/tests/audio/modaudiotest.nro`, en Ryujinx): usa el miniaudio del
   juego tal cual y repite el camino del juego: dispositivo SDL como `audio_sdl.c`, un
   ciclo cada 1/30 s, tamaños de búfer como `buffer_audio()` y carga de sonidos como
-  `smlua_audio_utils.c`. 118 comprobaciones, 0 fallos (en dos ejecuciones):
+  `smlua_audio_utils.c`. 118 comprobaciones, 0 fallos (en tres ejecuciones):
   * Suma exacta: un sonido constante de 0,25 añade exactamente 8191 durante exactamente
     sus 3200 frames; con 30000 de base se recorta a 32767 y con -30000 a -32768.
   * Ogg Vorbis (44,1 kHz estéreo), MP3 (48 kHz mono) y AIFF (22,05 kHz estéreo), los
