@@ -7,9 +7,11 @@
 **Port nativo de [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx) para Switch con CFW: online, mods y 60 FPS.**
 
 ![Plataforma](https://img.shields.io/badge/plataforma-Nintendo%20Switch%20(homebrew)-e60012)
-![Versión](https://img.shields.io/badge/port-0.2.6-blue)
+[![Última versión](https://img.shields.io/github/v/release/Gonzaloprogame/SM64-CO-OP-DX-NX?label=versi%C3%B3n&color=blue)](https://github.com/Gonzaloprogame/SM64-CO-OP-DX-NX/releases/latest)
 ![sm64coopdx](https://img.shields.io/badge/sm64coopdx-v1.5.1-green)
 ![Toolchain](https://img.shields.io/badge/devkitA64%20%2B%20libnx-4.12-lightgrey)
+
+### [⬇️ Descargar la última versión](https://github.com/Gonzaloprogame/SM64-CO-OP-DX-NX/releases/latest)
 
 </div>
 
@@ -48,7 +50,8 @@ un registro (`log.txt`) con información del fallo si el juego se cierra.
 **Necesitas:** una Switch con CFW (Atmosphère + Homebrew Menu), unos 200 MB libres en la
 SD y tu volcado de Super Mario 64 **(USA)** en `.z64`, `.v64` o `.n64`.
 
-1. Descomprime `sm64coopdx-switch-<versión>.zip` en la raíz de la SD.
+1. Descarga `sm64coopdx-switch-<versión>.zip` de la [última versión](https://github.com/Gonzaloprogame/SM64-CO-OP-DX-NX/releases/latest) y
+   descomprímelo en la raíz de la SD.
 2. Copia tu ROM a la SD (por ejemplo a `/roms/n64/`).
 3. Abre el Homebrew Menu **manteniendo R al abrir cualquier juego** y ejecuta
    **sm64coopdx installer**.
@@ -57,8 +60,9 @@ SD y tu volcado de Super Mario 64 **(USA)** en `.z64`, `.v64` o `.n64`.
    HOME. Necesita las claves de tu consola en `/switch/prod.keys` (de
    [Lockpick_RCM](https://github.com/saneki/Lockpick_RCM)) y sigpatches.
 
-Los ZIP se generan con `scripts/build.sh` (ver más abajo). Instalación manual, cómo
-actualizar, cómo desinstalar y estructura de la SD: **[docs/INSTALL.md](docs/INSTALL.md)**.
+En la misma página están `SHA256SUMS.txt` para comprobar la descarga y el ZIP
+`-manual` para instalar sin el instalador. Instalación manual, cómo actualizar, cómo
+desinstalar y estructura de la SD: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## 🎮 Controles
 
@@ -123,6 +127,11 @@ build/make_forwarder_nsp port/forwarder/forwarder.nso port/forwarder/forwarder.n
 ```
 
 Lista de pruebas en consola: [docs/TESTING.md](docs/TESTING.md).
+
+**Publicar una versión:** sube el número en `port/VERSION`, escribe las notas en
+`docs/release-notes/<versión>.md` y, en la pestaña *Actions*, ejecuta **Publicar versión**
+([.github/workflows/release.yml](.github/workflows/release.yml)). Compila todo desde cero,
+lo verifica y crea la release con los ZIP.
 
 </details>
 
