@@ -1,0 +1,92 @@
+# Publica una versión nueva en GitHub Releases.
+#
+# Uso: pestaña Actions → "Publicar versión" → Run workflow (rama main).
+# Antes de publicar una versión nueva:
+#   1. sube el número en port/VERSION (por ejemplo 0.2.7);
+#   2. escribe las notas en docs/release-notes/<versión>.md (si no existen, se usa un texto genérico).
+# El flujo pasa las pruebas del instalador, compila el juego y el instalador desde cero con la
+# misma imagen de devkitPro que se usa en local (scripts/build.sh), verifica los .nro y los ZIP,
+# y crea la release v<versión> con los ZIP y SHA256SUMS.txt. No publica nada si algo falla ni si
+# la versión ya existe.
+name: Publicar versión
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Compilar y publicar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Descargar el código (con submódulos)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Leer la versión
+        id: version
+        run: |
+          port="$(tr -d '[:space:]' < port/VERSION)"
+          game="$(sed -n 's/^#define SM64COOPDX_VERSION "v\(.*\)"/\1/p' upstream/src/pc/network/version.h)"
+          tag="v${port}"
+          echo "Port ${port}, sm64coopdx ${game}, etiqueta ${tag}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            echo "::error::La versión ${tag} ya está publicada. Sube el número en port/VERSION antes de publicar otra."
+            exit 1
+          fi
+          {
+            echo "port=${port}"
+            echo "game=${game}"
+            echo "tag=${tag}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Pruebas del instalador (PC)
+        run: make -C installer/tests
+
+      - name: Compilar (dependencias, juego, instalador y ZIP)
+        run: bash scripts/build.sh all
+
+      - name: Verificar
+        run: |
+          python3 scripts/verify_nro.py build/game/sm64coopdx.nro
+          python3 scripts/verify_nro.py --payload build/installer/sm64coopdx-installer.nro
+          (cd build/dist && sha256sum -c SHA256SUMS.txt)
+          ls -la build/dist
+
+      - name: Publicar la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PORT: ${{ steps.version.outputs.port }}
+          GAME: ${{ steps.version.outputs.game }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          notes="docs/release-notes/${PORT}.md"
+          if [ ! -f "${notes}" ]; then
+            notes="$(mktemp)"
+            {
+              echo "Port nativo de **sm64coopdx v${GAME}** para Nintendo Switch con CFW (homebrew \`.nro\`)."
+              echo
+              echo "> **No incluye ningún contenido de Nintendo** (ni ROMs, ni assets, ni claves). Necesitas tu propio volcado de **Super Mario 64 (USA)**."
+              echo
+              echo "* \`sm64coopdx-switch-${GAME}-port${PORT}.zip\`: instalador (recomendado). Descomprímelo en la raíz de la SD."
+              echo "* \`sm64coopdx-switch-${GAME}-port${PORT}-manual.zip\`: instalación manual."
+              echo "* \`SHA256SUMS.txt\`: sumas para comprobar las descargas."
+              echo
+              echo "Instalación: [docs/INSTALL.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/INSTALL.md). Estado: [docs/STATUS.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/STATUS.md)."
+            } > "${notes}"
+          fi
+          gh release create "${TAG}" \
+            build/dist/*.zip build/dist/SHA256SUMS.txt \
+            --target "${GITHUB_SHA}" \
+            --title "sm64coopdx para Switch ${PORT}" \
+            --notes-file "${notes}"
+          echo "Publicada: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
