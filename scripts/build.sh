@@ -18,7 +18,9 @@ IMAGE="${DEVKITPRO_IMAGE:-sm64coopdx-nx-build}"
 JOBS="${JOBS:-$(nproc)}"
 TARGET="${1:-all}"
 
-# Re-run inside the container unless devkitPro is already available.
+# Re-run inside the container unless devkitPro is already available. The checkout belongs to
+# the host user and the container runs as root: tell git inside it to trust the checkout
+# (otherwise it refuses to read upstream/ with "dubious ownership").
 if [ -z "${DEVKITPRO:-}" ] || [ ! -d "${DEVKITPRO}/libnx" ]; then
     command -v docker >/dev/null || { echo "error: neither devkitPro nor docker is available" >&2; exit 1; }
     if ! docker image inspect "${IMAGE}" >/dev/null 2>&1; then
@@ -27,6 +29,7 @@ if [ -z "${DEVKITPRO:-}" ] || [ ! -d "${DEVKITPRO}/libnx" ]; then
     fi
     exec docker run --rm -e JOBS="${JOBS}" -e MAKEFLAGS_EXTRA="${MAKEFLAGS_EXTRA:-}" \
         -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+        -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
         -v "${ROOT}:/work" -w /work "${IMAGE}" bash scripts/build.sh "${TARGET}"
 fi
 
